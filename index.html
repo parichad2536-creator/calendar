@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ปฏิทิน ALT</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ปฏิทิน ALT">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F3F5F8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@400;500&display=swap">
+<style>
+/* Layout: one-column phone app. Sticky month header, month grid, day agenda, floating add button, bottom sheets. */
+:root{
+  --bg:#F3F5F8; --surface:#FFFFFF; --surface-2:#EBEEF3; --ink:#1B2130; --muted:#5F6B7E; --line:#DDE2EA;
+  --me:#24658A; --me-soft:#DCEBF3;
+  --partner:#9A3A73; --partner-soft:#F4E1EC;
+  --k-morning:#2C7FB8; --k-afternoon:#2E8B6A; --k-evening:#5B52B5; --k-oncall:#C24A12;
+  --k-rem-me:#5C6B82; --k-photo:#9A3A73; --k-assist:#C06A9C; --k-rem-p:#7E5A74;
+  --good:#2E7D4F; --good-soft:#DFF1E6; --warn:#A86200; --warn-soft:#FBEFD9; --danger:#B42318;
+  --font-display:"Mitr","IBM Plex Sans Thai",system-ui,sans-serif;
+  --font-body:"IBM Plex Sans Thai",system-ui,-apple-system,"Thonburi",sans-serif;
+  --r:14px;
+  --accent:var(--ink); --accent-ink:var(--bg); --accent-soft:var(--me-soft);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11141B; --surface:#1A1F29; --surface-2:#232A36; --ink:#E8EBF1; --muted:#9AA4B5; --line:#2C3340;
+  --me:#6FB3DA; --me-soft:#1D3342; --partner:#E08DBE; --partner-soft:#3A2232;
+  --k-morning:#5AA9E0; --k-afternoon:#4FC096; --k-evening:#9A92F0; --k-oncall:#F0844E;
+  --k-rem-me:#93A3BC; --k-photo:#E08DBE; --k-assist:#EBA9CF; --k-rem-p:#C49DB8;
+  --good:#5CCB8A; --good-soft:#18352A; --warn:#E8A33D; --warn-soft:#3A2C14; --danger:#F27C70;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11141B; --surface:#1A1F29; --surface-2:#232A36; --ink:#E8EBF1; --muted:#9AA4B5; --line:#2C3340;
+  --me:#6FB3DA; --me-soft:#1D3342; --partner:#E08DBE; --partner-soft:#3A2232;
+  --k-morning:#5AA9E0; --k-afternoon:#4FC096; --k-evening:#9A92F0; --k-oncall:#F0844E;
+  --k-rem-me:#93A3BC; --k-photo:#E08DBE; --k-assist:#EBA9CF; --k-rem-p:#C49DB8;
+  --good:#5CCB8A; --good-soft:#18352A; --warn:#E8A33D; --warn-soft:#3A2C14; --danger:#F27C70;
+  color-scheme:dark}
+*{box-sizing:border-box}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+.login{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
+.login form{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
+.login img{width:84px;height:84px;border-radius:20px;align-self:center}
+.login h1{font-family:var(--font-display);font-weight:500;font-size:24px;text-align:center;margin:0}
+.login .err{color:var(--danger);font-size:14px;margin:0;min-height:1.2em}
+html,body{background:var(--bg)}
+#bgimg{position:fixed;inset:0;z-index:-1;background-size:cover;background-position:center}
+#bgimg::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:.5}
+body.has-bg{background:transparent}
+body.has-bg header.top,body.has-bg::before{background:color-mix(in srgb,var(--bg) 78%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+body.has-bg header.top{margin-inline:-16px;padding-inline:16px;border-radius:0 0 16px 16px}
+body.has-bg .section-h h2,body.has-bg .section-h .sub{text-shadow:0 0 6px var(--bg),0 0 2px var(--bg)}
+.swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.swatch{border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px;display:flex;align-items:center;gap:8px;font-size:14px;min-width:0}
+.swatch i{width:20px;height:20px;border-radius:50%;background:var(--c);flex:none}
+.swatch[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+body{color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--me);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 120px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:12px 8px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;align-items:center;gap:8px}
+.month-title{font-family:var(--font-display);font-weight:500;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.icon-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;font-size:18px;line-height:1}
+.pill-btn{height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:14px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface-2);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;border-radius:999px;padding:6px 0;font-size:14px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--accent);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.status{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.status .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.status.ok .dot{background:var(--good)} .status.warn .dot{background:var(--warn)}
+
+.cal{background:var(--surface);border-radius:var(--r);border:1px solid var(--line);overflow:hidden}
+.dow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.dow div{text-align:center;font-size:12px;color:var(--muted);padding:8px 0 4px;letter-spacing:.02em}
+.dow div:first-child{color:var(--danger)}
+.cell{min-height:64px;border:0;border-top:1px solid var(--line);background:transparent;padding:4px 2px 4px;display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:center;min-width:0}
+.cell.out{opacity:.38}
+.cell .num{font-size:13px;font-variant-numeric:tabular-nums;width:24px;height:24px;line-height:24px;border-radius:50%;margin:0 auto}
+.cell.today .num{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.cell.sel{background:var(--accent-soft)}
+.cell .bars{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bar{height:5px;border-radius:3px;background:var(--c)}
+.bar.lbl{height:auto;font-size:9.5px;line-height:1.35;color:#fff;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.cell .more{font-size:9.5px;color:var(--muted);line-height:1}
+
+.section-h{display:flex;align-items:baseline;gap:8px;margin:22px 2px 10px}
+.section-h h2{font-family:var(--font-display);font-weight:500;font-size:18px;margin:0;flex:1;min-width:0}
+.section-h .sub{font-size:13px;color:var(--muted)}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:grid;grid-template-columns:4px 1fr auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 12px 12px 0;text-align:left;width:100%;overflow:hidden}
+.item .stripe{align-self:stretch;background:var(--c);border-radius:0 3px 3px 0}
+.item .main{min-width:0;display:flex;flex-direction:column;gap:2px}
+.item .t{font-weight:600;overflow-wrap:anywhere}
+.item .m{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.item .who s{color:var(--muted)}
+.item .who b{color:var(--k-oncall);font-weight:600}
+.item.done .t{text-decoration:line-through;color:var(--muted)}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;font-weight:500}
+.tag.me{background:var(--me-soft);color:var(--me)} .tag.partner{background:var(--partner-soft);color:var(--partner)}
+.tag.paid{background:var(--good-soft);color:var(--good)} .tag.unpaid{background:var(--warn-soft);color:var(--warn)}
+.price{font-variant-numeric:tabular-nums;font-weight:600}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:18px;color:var(--muted);font-size:14px;display:flex;flex-direction:column;gap:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--c);display:inline-block}
+
+.money{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.money>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;min-width:0}
+.money .k{font-size:12px;color:var(--muted)} .money .v{font-family:var(--font-display);font-size:clamp(14px,4.2vw,18px);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.fab{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);font-size:30px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.22);z-index:6}
+
+.backdrop{position:fixed;inset:0;background:rgba(10,14,22,.42);z-index:20}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--surface);border-radius:20px 20px 0 0;max-height:90vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px max(18px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px))}
+.sheet-in{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 2px}
+.sheet h3{font-family:var(--font-display);font-weight:500;font-size:19px;margin:0;flex:1;min-width:0}
+.preset-h{font-size:13px;color:var(--muted);margin:4px 0 -4px;letter-spacing:.02em}
+.presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.preset{border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;text-align:left;display:flex;gap:10px;align-items:center;min-width:0}
+.preset i{width:10px;height:28px;border-radius:4px;background:var(--c);flex:none}
+.preset span{display:flex;flex-direction:column;min-width:0}
+.preset b{font-weight:600;font-size:14.5px} .preset small{color:var(--muted);font-size:12px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label{font-size:13px;color:var(--muted)}
+.field input,.field select,.field textarea{width:100%;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;font-size:16px}
+.field textarea{min-height:70px;resize:vertical}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.check{display:flex;align-items:center;gap:10px;font-size:15px}
+.check input{width:22px;height:22px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:11px 14px;font-size:15px;font-weight:500}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);flex:1}
+.btn.danger{color:var(--danger)}
+.btn.wide{flex:1}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14.5px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;overflow-wrap:anywhere}
+.slips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.slips button{border:1px solid var(--line);border-radius:10px;padding:0;overflow:hidden;aspect-ratio:3/4;background:var(--surface-2);max-width:100%}
+.slips img{width:100%;height:100%;object-fit:cover;display:block}
+.viewer{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.viewer img{max-height:78vh;max-width:100%;border-radius:8px}
+.viewer .actions .btn{background:#222;color:#fff;border-color:#444}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;z-index:40;max-width:calc(100% - 32px);text-align:center}
+.confirm{background:var(--warn-soft);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}}
+</style>
+</head>
+<body>
+
+<div id="bgimg" hidden></div>
+<div class="wrap">
+  <header class="top">
+    <div class="row">
+      <button class="icon-btn" id="prev" aria-label="เดือนก่อน">‹</button>
+      <div class="month-title" id="monthTitle">ปฏิทิน</div>
+      <button class="pill-btn" id="todayBtn">วันนี้</button>
+      <button class="icon-btn" id="next" aria-label="เดือนถัดไป">›</button>
+      <button class="icon-btn" id="settingsBtn" aria-label="ตั้งค่า">⚙</button>
+    </div>
+    <div class="seg" role="group" aria-label="แสดงของใคร">
+      <button id="f-all" data-f="all" aria-pressed="true">ทั้งหมด</button>
+      <button id="f-me" data-f="me" aria-pressed="false">Tatoey:)</button>
+      <button id="f-partner" data-f="partner" aria-pressed="false">Armkung</button>
+    </div>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">กำลังเชื่อมข้อมูล…</span></div>
+  </header>
+
+  <div class="cal">
+    <div class="dow"><div>อา</div><div>จ</div><div>อ</div><div>พ</div><div>พฤ</div><div>ศ</div><div>ส</div></div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="section-h"><h2 id="dayTitle">วันนี้</h2><span class="sub" id="dayCount"></span></div>
+  <div class="list" id="dayList"></div>
+
+  <div id="moneyBox">
+    <div class="section-h"><h2 id="moneyTitle">รายได้งาน Armkung</h2><span class="sub" id="moneyMonth"></span></div>
+    <div class="money">
+      <div><div class="k">ทั้งหมด</div><div class="v" id="mTotal">0</div></div>
+      <div><div class="k">ได้รับแล้ว</div><div class="v" id="mPaid">0</div></div>
+      <div><div class="k">ยังไม่โอน</div><div class="v" id="mPending">0</div></div>
+    </div>
+  </div>
+
+  <div class="section-h"><h2>แจ้งเตือนที่จะถึง</h2><span class="sub">14 วันข้างหน้า</span></div>
+  <div class="list" id="upList"></div>
+</div>
+
+<button class="fab" id="fab" aria-label="เพิ่มนัด">+</button>
+<div class="login" id="login" hidden>
+  <form id="loginForm">
+    <img src="icons/icon-192.png" alt="">
+    <h1>ปฏิทิน ALT</h1>
+    <p class="hint" style="text-align:center">เข้าสู่ระบบด้วยอีเมลที่ได้รับอนุญาต ครั้งแรกให้กด "สมัครครั้งแรก" แล้วตั้งรหัสผ่าน</p>
+    <div class="field"><label for="l-email">อีเมล</label><input id="l-email" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="l-pass">รหัสผ่าน (อย่างน้อย 6 ตัว)</label><input id="l-pass" type="password" autocomplete="current-password" minlength="6" required></div>
+    <p class="err" id="l-err" role="alert"></p>
+    <div class="actions"><button class="btn primary" type="submit">เข้าสู่ระบบ</button><button class="btn wide" type="button" id="l-signup">สมัครครั้งแรก</button></div>
+    <button class="btn" type="button" id="l-reset" style="border:0;background:transparent;color:var(--muted)">ลืมรหัสผ่าน</button>
+  </form>
+</div>
+<div id="layer"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+(function(){
+"use strict";
+/* ---------- constants ---------- */
+const SHIFTS={morning:{label:'เวรเช้า',start:'08:30',end:'12:00',c:'--k-morning'},afternoon:{label:'เวรบ่าย',start:'12:30',end:'16:00',c:'--k-afternoon'},evening:{label:'เวรเย็น',start:'16:30',end:'19:30',c:'--k-evening'}};
+const KIND_LABEL={shift:'เวร',oncall:'เวรออนคอล',reminder:'แจ้งเตือน',photo:'งานถ่ายภาพ',assist:'งานผู้ช่วย'};
+const FREQ_LABEL={none:'ครั้งเดียว',daily:'ทุกวัน',weekly:'ทุกสัปดาห์',monthly:'ทุกเดือน',everyN:'ทุก ๆ N วัน',nthWeekday:'ทุกเดือน'};
+const TH_DOW=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
+function nthOf(s){const n=Math.ceil(parse(s).d/7);return n>=5?-1:n}
+function nthLabel(s){const n=nthOf(s);return 'วัน'+TH_DOW[toDate(s).getDay()]+(n===-1?'สุดท้าย':'ที่ '+n)+' ของทุกเดือน'}
+function repeatLabel(ev){const r=ev.repeat||{};if(r.freq==='everyN')return 'ทุก '+(r.n||5)+' วัน';if(r.freq==='nthWeekday')return nthLabel(ev.date);return FREQ_LABEL[r.freq]||''}
+const PRESETS=[
+ {g:'me',label:'เวรเช้า',sub:'08.30–12.00',c:'--k-morning',make:()=>({kind:'shift',shift:'morning'})},
+ {g:'me',label:'เวรบ่าย',sub:'12.30–16.00',c:'--k-afternoon',make:()=>({kind:'shift',shift:'afternoon'})},
+ {g:'me',label:'เวรเย็น',sub:'16.30–19.30',c:'--k-evening',make:()=>({kind:'shift',shift:'evening'})},
+ {g:'me',label:'เวรออนคอล',sub:'วนทุก 5 วัน',c:'--k-oncall',make:()=>({kind:'oncall',repeat:{freq:'everyN',n:5}})},
+ {g:'me',label:'เลเซอร์ขน',sub:'ทุกเดือน / ทุกสัปดาห์',c:'--k-rem-me',make:()=>({kind:'reminder',owner:'me',title:'เลเซอร์ขน',time:'10:00',repeat:{freq:'monthly'}})},
+ {g:'me',label:'ลูน่าอาแบร์',sub:'ตั้งรอบได้',c:'--k-rem-me',make:()=>({kind:'reminder',owner:'me',title:'ลูน่าอาแบร์',time:'09:00',repeat:{freq:'monthly'}})},
+ {g:'me',label:'พาแม่ไปหาหมอ',sub:'นัดหมอ',c:'--k-rem-me',make:()=>({kind:'reminder',owner:'me',title:'พาแม่ไปหาหมอ',time:'09:00',repeat:{freq:'none'}})},
+ {g:'me',label:'แจ้งเตือนอื่น ๆ',sub:'ตั้งชื่อเอง',c:'--k-rem-me',make:()=>({kind:'reminder',owner:'me',time:'09:00'})},
+ {g:'partner',label:'งานถ่ายภาพ',sub:'ลูกค้า + ราคา',c:'--k-photo',make:()=>({kind:'photo'})},
+ {g:'partner',label:'งานผู้ช่วย',sub:'งาน + ราคา',c:'--k-assist',make:()=>({kind:'assist'})},
+ {g:'partner',label:'แจ้งเตือน',sub:'ตั้งชื่อเอง',c:'--k-rem-p',make:()=>({kind:'reminder',owner:'partner',time:'09:00'})}
+];
+
+/* ---------- date helpers (strings YYYY-MM-DD, local) ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return {y,m,d}};
+const toDate=s=>{const p=parse(s);return new Date(p.y,p.m-1,p.d)};
+const dayNum=s=>{const p=parse(s);return Math.round(Date.UTC(p.y,p.m-1,p.d)/86400000)};
+const addDays=(s,n)=>{const d=toDate(s);d.setDate(d.getDate()+n);return ds(d)};
+const dim=(y,m)=>new Date(y,m,0).getDate();
+const todayS=()=>ds(new Date());
+const thMonth=(y,m)=>new Date(y,m-1,1).toLocaleDateString('th-TH',{month:'long',year:'numeric'});
+const thDay=s=>toDate(s).toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long'});
+const thShort=s=>toDate(s).toLocaleDateString('th-TH',{weekday:'short',day:'numeric',month:'short'});
+const baht=n=>(Number(n)||0).toLocaleString('th-TH',{maximumFractionDigits:2});
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const $=id=>document.getElementById(id);
+
+/* ---------- state ---------- */
+let events=new Map(); // id -> data
+let settings={meName:'Tatoey:)',partnerName:'Armkung'};
+let view={y:new Date().getFullYear(),m:new Date().getMonth()+1};
+let sel=todayS();
+let filter='all';
+try{const f=localStorage.getItem('cc-filter');if(f)filter=f}catch(e){}
+let device='me';try{device=localStorage.getItem('cc-device')||'me'}catch(e){}
+let downloads=null;
+const THEMES={classic:{name:'คลาสสิก',sw:'#1B2130'},sea:{name:'ฟ้าทะเล',l:['#1F6FA8','#FFFFFF','#DCEBF6'],d:['#6FB3DA','#0F1A22','#1D3342']},pink:{name:'ชมพู',l:['#C2477F','#FFFFFF','#F8E1EC'],d:['#F08DBA','#2A0F1C','#3A2232']},mint:{name:'มิ้นต์',l:['#1F8A6E','#FFFFFF','#DDF2EA'],d:['#5ED1AE','#0D201A','#18352A']},lavender:{name:'ลาเวนเดอร์',l:['#6A55C7','#FFFFFF','#E8E3FA'],d:['#A99BF2','#18122E','#2A2448']},sunset:{name:'ส้ม',l:['#C8621B','#FFFFFF','#FBE8D8'],d:['#F2A05E','#2A1608','#3A2614']}};
+const pref=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
+const setPref=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);return true}catch(e){return false}};
+let ownTheme=false;const mq=window.matchMedia?matchMedia('(prefers-color-scheme: dark)'):null;
+function isDark(){const t=document.documentElement.getAttribute('data-theme');return t?t==='dark':!!(mq&&mq.matches)}
+function applyLook(){
+  const root=document.documentElement,mode=pref('cc-mode','auto');
+  if(mode==='light'||mode==='dark'){root.setAttribute('data-theme',mode);ownTheme=true}
+  else if(ownTheme){root.removeAttribute('data-theme');ownTheme=false}
+  const th=THEMES[pref('cc-theme','classic')]||THEMES.classic;
+  if(th.l){const v=isDark()?th.d:th.l;root.style.setProperty('--accent',v[0]);root.style.setProperty('--accent-ink',v[1]);root.style.setProperty('--accent-soft',v[2])}
+  else ['--accent','--accent-ink','--accent-soft'].forEach(k=>root.style.removeProperty(k));
+  const bg=pref('cc-bg','');const bi=document.getElementById('bgimg');
+  if(bg&&bg.startsWith('data:image/')){bi.style.backgroundImage='url("'+bg+'")';bi.hidden=false;document.body.classList.add('has-bg')}
+  else{bi.hidden=true;bi.style.backgroundImage='';document.body.classList.remove('has-bg')}
+}
+if(mq&&mq.addEventListener)mq.addEventListener('change',applyLook);
+try{new MutationObserver(()=>{if(!ownTheme)applyLook()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})}catch(e){}
+
+/* ---------- store: shared db, or this-device fallback ---------- */
+const store={mode:'pending',db:null,auth:null,user:null,queues:{},
+  async init(){
+    const cfg=window.APP_CONFIG||{};
+    if(!cfg.firebase||!window.firebase){this.mode='local';loadLocal();setStatus('warn','ยังไม่ได้ตั้งค่า Firebase ข้อมูลจะเก็บไว้ในเครื่องนี้เท่านั้น');render();return}
+    firebase.initializeApp(cfg.firebase);
+    this.auth=firebase.auth();this.db=firebase.firestore();
+    try{await this.db.enablePersistence({synchronizeTabs:true})}catch(e){}
+    this.auth.onAuthStateChanged(u=>{
+      if(!u){this.user=null;$('login').hidden=false;setStatus('warn','ยังไม่ได้เข้าสู่ระบบ');return}
+      this.user=u;$('login').hidden=true;this.start();
+    });
+  },
+  start(){
+    if(this.started)return;this.started=true;this.mode='remote';
+    const db=this.db;setStatus('','กำลังโหลดข้อมูล…');
+    let timer=setTimeout(()=>setStatus('warn','ยังเชื่อมข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วรอสักครู่'),10000);
+    db.collection('events').onSnapshot({includeMetadataChanges:true},snap=>{
+      const m=new Map();snap.docs.forEach(d=>m.set(d.id,d.data()));events=m;
+      if(!snap.metadata.fromCache){clearTimeout(timer);setStatus('ok','ข้อมูลร่วมกันสองคน อัปเดตสด')}
+      render();
+    },err=>{clearTimeout(timer);setStatus('warn',err&&err.code==='permission-denied'?'บัญชีนี้ยังไม่ได้รับอนุญาตให้ดูปฏิทินนี้':'เชื่อมข้อมูลไม่สำเร็จ ลองเปิดแอปใหม่')});
+    db.doc('settings/main').onSnapshot(s=>{if(s.exists){settings=Object.assign({meName:'Tatoey:)',partnerName:'Armkung'},s.data());render()}},()=>{});
+    if(!pref('cc-device-set',''))setTimeout(askWho,400);
+  },
+  q(id,fn){const p=(this.queues[id]||Promise.resolve()).then(fn,fn);this.queues[id]=p.catch(()=>{});return p},
+  async saveEvent(id,data){
+    data=JSON.parse(JSON.stringify(data));data.updatedAt=Date.now();
+    events.set(id,data);render();
+    if(this.mode==='remote')return this.q('e'+id,()=>this.db.collection('events').doc(id).set(data));
+    saveLocal();
+  },
+  async deleteEvent(id){
+    const ev=events.get(id);events.delete(id);render();
+    if(ev&&ev.slips)for(const s of ev.slips)this.deleteSlip(s).catch(()=>{});
+    if(this.mode==='remote')return this.q('e'+id,()=>this.db.collection('events').doc(id).delete());
+    saveLocal();
+  },
+  async saveSlip(id,data){
+    if(this.mode==='remote')return this.db.collection('slips').doc(id).set(data);
+    localSlips[id]=data;saveLocal();
+  },
+  async getSlip(id){
+    if(this.mode==='remote'){const s=await this.db.collection('slips').doc(id).get();return s.exists?s.data():null}
+    return localSlips[id]||null;
+  },
+  async deleteSlip(id){
+    if(this.mode==='remote')return this.db.collection('slips').doc(id).delete();
+    delete localSlips[id];saveLocal();
+  },
+  async saveSettings(s){
+    settings=Object.assign({},s);render();
+    if(this.mode==='remote')return this.q('settings',()=>this.db.doc('settings/main').set(settings));
+    saveLocal();
+  }
+};
+let localSlips={};
+function loadLocal(){try{const j=JSON.parse(localStorage.getItem('cc-local-v1')||'{}');events=new Map(Object.entries(j.events||{}));localSlips=j.slips||{};if(j.settings)settings=j.settings}catch(e){}}
+function saveLocal(){try{localStorage.setItem('cc-local-v1',JSON.stringify({events:Object.fromEntries(events),slips:localSlips,settings}))}catch(e){toast('บันทึกในเครื่องไม่สำเร็จ')}}
+function setStatus(kind,text){$('status').className='status '+kind;$('statusText').textContent=text}
+
+/* ---------- recurrence ---------- */
+function occKey(ev,d){
+  const ex=ev.ex||{};
+  for(const k in ex){if(ex[k]&&ex[k].movedTo===d)return k}
+  return baseOccurs(ev,d)?d:false;
+}
+function occursOn(ev,d){return occKey(ev,d)!==false}
+function baseOccurs(ev,d){
+  if(!ev.date||d<ev.date)return false;
+  const r=ev.repeat||{freq:'none'};
+  if(r.until&&d>r.until)return false;
+  const x=(ev.ex||{})[d];if(x&&x.skip)return false;
+  const diff=dayNum(d)-dayNum(ev.date);
+  switch(r.freq){
+    case 'daily':return true;
+    case 'weekly':return diff%7===0;
+    case 'everyN':return diff%(Math.max(1,Number(r.n)||5))===0;
+    case 'monthly':{const a=parse(ev.date),b=parse(d);return b.d===Math.min(a.d,dim(b.y,b.m))}
+    case 'nthWeekday':{if(toDate(d).getDay()!==toDate(ev.date).getDay())return false;const n=nthOf(ev.date),b=parse(d);return n===-1?b.d+7>dim(b.y,b.m):Math.ceil(b.d/7)===n}
+    default:return diff===0;
+  }
+}
+function ownerOf(ev){return ev.kind==='photo'||ev.kind==='assist'?'partner':ev.kind==='reminder'?(ev.owner||'me'):'me'}
+function colorOf(ev){
+  if(ev.kind==='shift')return (SHIFTS[ev.shift]||SHIFTS.morning).c;
+  return {oncall:'--k-oncall',photo:'--k-photo',assist:'--k-assist'}[ev.kind]||(ownerOf(ev)==='partner'?'--k-rem-p':'--k-rem-me');
+}
+function startTime(ev){return ev.kind==='shift'?(SHIFTS[ev.shift]||SHIFTS.morning).start:(ev.time||'')}
+function titleOf(ev){
+  if(ev.kind==='shift')return (SHIFTS[ev.shift]||SHIFTS.morning).label;
+  if(ev.kind==='oncall')return 'เวรออนคอล';
+  return ev.title||KIND_LABEL[ev.kind];
+}
+function shortLabel(ev){
+  if(ev.kind==='shift')return {morning:'เช้า',afternoon:'บ่าย',evening:'เย็น'}[ev.shift]||'เวร';
+  if(ev.kind==='oncall')return 'On call';
+  if(ev.kind==='photo')return 'ถ่ายภาพ';
+  if(ev.kind==='assist')return 'ผู้ช่วย';
+  return ev.title||'เตือน';
+}
+function visible(ev){return filter==='all'||ownerOf(ev)===filter}
+function onDay(d,all){
+  const out=[];
+  for(const [id,ev] of events){if(all||visible(ev)){const k=occKey(ev,d);if(k!==false)out.push({id,ev,d,k})}}
+  out.sort((a,b)=>(startTime(a.ev)||'99').localeCompare(startTime(b.ev)||'99'));
+  return out;
+}
+
+/* ---------- render ---------- */
+function render(){
+  document.querySelectorAll('header .seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.f===filter)));
+  $('f-me').textContent=settings.meName;$('f-partner').textContent=settings.partnerName;$('moneyTitle').textContent='รายได้งาน '+settings.partnerName;
+  $('monthTitle').textContent=thMonth(view.y,view.m);
+  renderGrid();renderDay();renderMoney();renderUpcoming();
+}
+function renderGrid(){
+  const g=$('grid');g.textContent='';
+  const first=new Date(view.y,view.m-1,1);const start=new Date(first);start.setDate(1-first.getDay());
+  const t=todayS();
+  for(let i=0;i<42;i++){
+    const d=new Date(start);d.setDate(start.getDate()+i);const s=ds(d);
+    if(i===35&&d.getMonth()+1!==view.m)break;
+    const b=document.createElement('button');b.className='cell';
+    if(d.getMonth()+1!==view.m)b.classList.add('out');
+    if(s===t)b.classList.add('today');if(s===sel)b.classList.add('sel');
+    const items=onDay(s);
+    b.setAttribute('aria-label',thDay(s)+(items.length?' มี '+items.length+' รายการ':''));
+    const n=document.createElement('span');n.className='num';n.textContent=d.getDate();b.appendChild(n);
+    const bars=document.createElement('span');bars.className='bars';
+    items.slice(0,3).forEach(({ev})=>{const x=document.createElement('span');x.className='bar lbl';x.style.setProperty('--c','var('+colorOf(ev)+')');x.textContent=shortLabel(ev);bars.appendChild(x)});
+    b.appendChild(bars);
+    if(items.length>3){const m=document.createElement('span');m.className='more';m.textContent='+'+(items.length-3);b.appendChild(m)}
+    b.onclick=()=>{sel=s;render()};
+    g.appendChild(b);
+  }
+}
+function whoLine(ev,d){
+  const x=(ev.ex||{})[occKey(ev,d)||d]||{};
+  const base=ev.person||settings.meName;
+  const el=document.createElement('span');el.className='m who';
+  if(x.swapTo){const s=document.createElement('s');s.textContent=base;const b=document.createElement('b');b.textContent=x.swapTo;el.append('ผู้อยู่เวร: ',s,' → ',b,' (สลับเวร)')}
+  else el.textContent='ผู้อยู่เวร: '+base;
+  return el;
+}
+function itemEl(o,showDate){
+  const {id,ev,d,k}=o;const x=(ev.ex||{})[k]||{};
+  const b=document.createElement('button');b.className='item';b.style.setProperty('--c','var('+colorOf(ev)+')');
+  if(x.done)b.classList.add('done');
+  const st=document.createElement('span');st.className='stripe';
+  const main=document.createElement('span');main.className='main';
+  const t=document.createElement('span');t.className='t';t.textContent=titleOf(ev);main.appendChild(t);
+  const meta=[];
+  if(showDate)meta.push(thShort(d));
+  if(ev.kind==='shift'){const s=SHIFTS[ev.shift]||SHIFTS.morning;meta.push(s.start.replace(':','.')+'–'+s.end.replace(':','.'))}
+  else if(ev.time)meta.push(ev.time.replace(':','.')+(ev.end?'–'+ev.end.replace(':','.'):''));
+  if(ev.repeat&&ev.repeat.freq&&ev.repeat.freq!=='none')meta.push(repeatLabel(ev));if(x.movedTo)meta.push('เลื่อนมาจาก '+thShort(k));
+  if(ev.place)meta.push(ev.place);
+  if(meta.length){const m=document.createElement('span');m.className='m';m.textContent=meta.join(' · ');main.appendChild(m)}
+  if(ev.kind==='shift'||ev.kind==='oncall')main.appendChild(whoLine(ev,d));
+  const right=document.createElement('span');right.style.cssText='display:flex;flex-direction:column;align-items:flex-end;gap:4px';
+  if(ev.kind==='photo'||ev.kind==='assist'){
+    const p=document.createElement('span');p.className='price';p.textContent='฿'+baht(ev.price);right.appendChild(p);
+    const tg=document.createElement('span');tg.className='tag '+(ev.paid?'paid':'unpaid');tg.textContent=ev.paid?'โอนแล้ว'+(ev.slips&&ev.slips.length?' · สลิป '+ev.slips.length:''):'รอโอน';right.appendChild(tg);
+  }else{
+    const tg=document.createElement('span');const ow=ownerOf(ev);tg.className='tag '+ow;tg.textContent=ow==='me'?settings.meName:settings.partnerName;right.appendChild(tg);
+  }
+  b.append(st,main,right);
+  b.onclick=()=>openDetail(id,d);
+  return b;
+}
+function renderDay(){
+  $('dayTitle').textContent=sel===todayS()?'วันนี้ · '+thShort(sel):thDay(sel);
+  const items=onDay(sel);$('dayCount').textContent=items.length?items.length+' รายการ':'';
+  const L=$('dayList');L.textContent='';
+  if(!items.length){
+    const e=document.createElement('div');e.className='empty';
+    const p=document.createElement('div');p.textContent=events.size?'วันนี้ว่าง ไม่มีเวรหรือนัด เพิ่มได้เลย':'ยังไม่มีอะไรในปฏิทิน เริ่มจากลงเวรหรืองานแรกได้เลย';
+    const ch=document.createElement('div');ch.className='chips';
+    PRESETS.filter(p=>filter==='all'||p.g===filter).slice(0,6).forEach(p=>{const c=document.createElement('button');c.className='chip';c.style.setProperty('--c','var('+p.c+')');const i=document.createElement('i');c.append(i,p.label);c.onclick=()=>openForm(null,Object.assign({date:sel},p.make()));ch.appendChild(c)});
+    e.append(p,ch);L.appendChild(e);return;
+  }
+  items.forEach(o=>L.appendChild(itemEl(o,false)));
+}
+function renderMoney(){
+  $('moneyBox').hidden=device!=='partner'||filter==='me';
+  $('moneyMonth').textContent=thMonth(view.y,view.m);
+  let tot=0,paid=0;const last=dim(view.y,view.m);
+  for(let d=1;d<=last;d++){const s=view.y+'-'+pad(view.m)+'-'+pad(d);
+    onDay(s,true).forEach(({ev})=>{if(ev.kind==='photo'||ev.kind==='assist'){const p=Number(ev.price)||0;tot+=p;if(ev.paid)paid+=p}})}
+  $('mTotal').textContent='฿'+baht(tot);$('mPaid').textContent='฿'+baht(paid);$('mPending').textContent='฿'+baht(tot-paid);
+}
+function renderUpcoming(){
+  const L=$('upList');L.textContent='';let s=todayS();const out=[];
+  for(let i=0;i<14;i++){onDay(s).forEach(o=>{if(o.ev.kind==='reminder'||o.ev.kind==='oncall'){const x=(o.ev.ex||{})[s]||{};if(!x.done)out.push(o)}});s=addDays(s,1)}
+  if(!out.length){const e=document.createElement('div');e.className='empty';e.textContent='ไม่มีแจ้งเตือนหรือเวรออนคอลใน 14 วันนี้';L.appendChild(e);return}
+  out.slice(0,12).forEach(o=>L.appendChild(itemEl(o,true)));
+}
+
+/* ---------- sheets ---------- */
+function closeSheet(){$('layer').textContent=''}
+function sheet(title){
+  closeSheet();
+  const bd=document.createElement('div');bd.className='backdrop';bd.onclick=closeSheet;
+  const sh=document.createElement('div');sh.className='sheet';sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');
+  const inn=document.createElement('div');inn.className='sheet-in';
+  const grab=document.createElement('div');grab.className='grab';
+  const hr=document.createElement('div');hr.className='row';const h=document.createElement('h3');h.textContent=title;
+  const x=document.createElement('button');x.className='icon-btn';x.textContent='×';x.setAttribute('aria-label','ปิด');x.onclick=closeSheet;
+  hr.append(h,x);inn.append(grab,hr);sh.appendChild(inn);$('layer').append(bd,sh);
+  return inn;
+}
+function el(html){const t=document.createElement('template');t.innerHTML=html.trim();return t.content.firstElementChild}
+
+function openPicker(){
+  const s=sheet('เพิ่มลงปฏิทิน · '+thShort(sel));
+  [['me',settings.meName],['partner',settings.partnerName]].forEach(([g,lab])=>{
+    if(filter!=='all'&&filter!==g)return;
+    const h=document.createElement('div');h.className='preset-h';h.textContent=lab;s.appendChild(h);
+    const box=document.createElement('div');box.className='presets';
+    PRESETS.filter(p=>p.g===g).forEach(p=>{
+      const b=el('<button class="preset"><i></i><span><b></b><small></small></span></button>');
+      b.style.setProperty('--c','var('+p.c+')');b.querySelector('b').textContent=p.label;b.querySelector('small').textContent=p.sub;
+      b.onclick=()=>openForm(null,Object.assign({date:sel},p.make()));box.appendChild(b);
+    });
+    s.appendChild(box);
+  });
+}
+
+function openForm(id,ev){
+  ev=JSON.parse(JSON.stringify(ev));ev.repeat=ev.repeat||{freq:'none'};
+  const k=ev.kind;
+  const s=sheet((id?'แก้ไข':'เพิ่ม')+' '+(k==='shift'?'เวร':KIND_LABEL[k]));
+  const f=document.createElement('form');f.style.cssText='display:flex;flex-direction:column;gap:14px';
+  const add=h=>{const n=el(h);f.appendChild(n);return n};
+  if(k==='shift')add('<div class="field"><label for="i-shift">ช่วงเวร</label><select id="i-shift"><option value="morning">เวรเช้า 08.30–12.00</option><option value="afternoon">เวรบ่าย 12.30–16.00</option><option value="evening">เวรเย็น 16.30–19.30</option></select></div>');
+  if(k==='reminder'||k==='photo'||k==='assist')add('<div class="field"><label for="i-title">'+(k==='reminder'?'เรื่องที่ต้องเตือน':k==='photo'?'ลูกค้า / ชื่องาน':'งาน / ผู้จ้าง')+'</label><input id="i-title" required autocomplete="off"></div>');
+  if(k==='reminder')add('<div class="field"><label for="i-owner">ของใคร</label><select id="i-owner"><option value="me"></option><option value="partner"></option></select></div>');
+  const dt=add('<div class="two"><div class="field"><label for="i-date">'+(ev.repeat.freq!=='none'||k==='oncall'?'เริ่มวันที่':'วันที่')+'</label><input id="i-date" type="date" required></div></div>');
+  if(k==='reminder'||k==='photo'||k==='assist')dt.appendChild(el('<div class="field"><label for="i-time">เวลา</label><input id="i-time" type="time"></div>'));
+  if(k==='photo'||k==='assist'){
+    add('<div class="two"><div class="field"><label for="i-end">ถึงเวลา</label><input id="i-end" type="time"></div><div class="field"><label for="i-price">ราคา (บาท)</label><input id="i-price" type="number" inputmode="decimal" min="0" step="any"></div></div>');
+    add('<div class="field"><label for="i-place">สถานที่</label><input id="i-place" autocomplete="off"></div>');
+    add('<label class="check"><input type="checkbox" id="i-paid"> ลูกค้าโอนเงินแล้ว</label>');
+  }
+  if(k==='shift'||k==='oncall')add('<div class="field"><label for="i-person">ชื่อผู้อยู่เวร</label><input id="i-person" autocomplete="off"></div>');
+  if(k!=='photo'&&k!=='assist'){
+    const rp=add('<div class="two"><div class="field"><label for="i-freq">ทำซ้ำ</label><select id="i-freq"><option value="none">ครั้งเดียว</option><option value="daily">ทุกวัน</option><option value="weekly">ทุกสัปดาห์</option><option value="monthly">ทุกเดือน (วันที่เดิม)</option><option value="nthWeekday">ทุกเดือน (วันในสัปดาห์เดิม)</option><option value="everyN">ทุก ๆ N วัน</option></select></div><div class="field" id="nBox"><label for="i-n">ทุกกี่วัน</label><input id="i-n" type="number" inputmode="numeric" min="1" max="60"></div></div>');
+    add('<div class="field" id="untilBox"><label for="i-until">ทำซ้ำถึงวันที่ (เว้นว่าง = ไม่มีวันจบ)</label><input id="i-until" type="date"></div>');
+    if(k==='oncall')add('<p class="hint">ออนคอลทุก 5 วัน เช่น อยู่วันศุกร์ รอบถัดไปคือวันพุธ ถ้ามีรอบไหนเลื่อน กดที่รายการวันนั้นแล้วเลือก "สลับเวร" หรือ "ข้ามวันนี้"</p>');
+  }
+  add('<div class="field"><label for="i-note">โน้ต</label><textarea id="i-note"></textarea></div>');
+  const act=add('<div class="actions"><button type="submit" class="btn primary">บันทึก</button></div>');
+  s.appendChild(f);
+  const v=(i,val)=>{const n=f.querySelector('#'+i);if(n)n.value=val??''};
+  v('i-shift',ev.shift||'morning');v('i-title',ev.title);v('i-date',ev.date||sel);v('i-time',ev.time);v('i-end',ev.end);v('i-price',ev.price);v('i-place',ev.place);
+  v('i-person',ev.person||settings.meName);v('i-note',ev.note);v('i-freq',ev.repeat.freq||'none');v('i-n',ev.repeat.n||5);v('i-until',ev.repeat.until);
+  const ow=f.querySelector('#i-owner');if(ow){ow.options[0].textContent=settings.meName;ow.options[1].textContent=settings.partnerName;ow.value=ev.owner||'me'}
+  const pd=f.querySelector('#i-paid');if(pd)pd.checked=!!ev.paid;
+  const fq=f.querySelector('#i-freq');
+  const nh=fq?el('<p class="hint" id="nthHint"></p>'):null;if(nh)$('untilBox').before(nh);
+  const sync=()=>{if(!fq)return;$('nBox').hidden=fq.value!=='everyN';$('untilBox').hidden=fq.value==='none';
+    const dv=f.querySelector('#i-date').value;nh.hidden=!(fq.value==='nthWeekday'||fq.value==='monthly');
+    nh.textContent=fq.value==='nthWeekday'?(dv?'จะเตือน'+nthLabel(dv)+' (นับจากวันที่เริ่ม)':''):'ถ้าแต่ละเดือนไม่ตรงวันเดิม แตะรายการเดือนนั้นแล้วเลือก "เลื่อนเฉพาะรอบนี้" ได้'};
+  f.querySelector('#i-date').addEventListener('change',sync);
+  if(fq){fq.onchange=sync;sync()}
+  f.onsubmit=e=>{
+    e.preventDefault();
+    const g=i=>{const n=f.querySelector('#'+i);return n?n.value.trim():undefined};
+    const out=Object.assign({},ev,{kind:k,date:g('i-date')||sel,note:g('i-note')||''});
+    if(k==='shift'){out.shift=g('i-shift')}
+    if(k==='shift'||k==='oncall'){out.person=g('i-person')||settings.meName}
+    if(k==='reminder'||k==='photo'||k==='assist'){out.title=g('i-title');out.time=g('i-time')||''}
+    if(k==='reminder')out.owner=g('i-owner');
+    if(k==='photo'||k==='assist'){out.end=g('i-end')||'';out.price=Number(g('i-price'))||0;out.place=g('i-place')||'';out.paid=f.querySelector('#i-paid').checked;out.slips=out.slips||[];out.repeat={freq:'none'}}
+    else{const fr=g('i-freq');out.repeat={freq:fr};if(fr==='everyN')out.repeat.n=Math.max(1,Number(g('i-n'))||5);if(fr!=='none'&&g('i-until'))out.repeat.until=g('i-until')}
+    out.ex=out.ex||{};if(!out.createdAt)out.createdAt=Date.now();
+    const nid=id||uid();
+    store.saveEvent(nid,out).then(()=>toast('บันทึกแล้ว'),err=>toast(writeErr(err)));
+    sel=out.date;const d=toDate(out.date);view={y:d.getFullYear(),m:d.getMonth()+1};
+    closeSheet();render();
+  };
+  if(id){const del=el('<button type="button" class="btn danger">ลบ</button>');del.onclick=()=>askDelete(id,null);act.appendChild(del)}
+}
+function writeErr(err){const c=err&&err.code;if(c==='resource-exhausted'||c==='quota_exceeded')return 'พื้นที่เก็บข้อมูลเต็ม ลองลบรายการเก่าหรือสลิปที่ไม่ใช้';if(c==='invalid-argument'||c==='invalid_argument')return 'ไฟล์ใหญ่เกินไป ลองใช้รูปที่เล็กลง';if(c==='permission-denied')return 'บัญชีนี้ยังไม่ได้รับอนุญาตให้แก้ไข';return 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง'}
+
+function setEx(id,d,patch){
+  const ev=JSON.parse(JSON.stringify(events.get(id)));ev.ex=ev.ex||{};
+  const cur=Object.assign({},ev.ex[d]||{},patch);Object.keys(cur).forEach(k=>{if(cur[k]===null||cur[k]===''||cur[k]===false)delete cur[k]});
+  if(Object.keys(cur).length)ev.ex[d]=cur;else delete ev.ex[d];
+  return store.saveEvent(id,ev).catch(err=>toast(writeErr(err)));
+}
+
+function openDetail(id,d){
+  const ev=events.get(id);if(!ev)return;const k=occKey(ev,d)||d;const x=(ev.ex||{})[k]||{};
+  const s=sheet(titleOf(ev));
+  const dl=document.createElement('dl');dl.className='kv';
+  const row=(k,v)=>{if(v===undefined||v===null||v==='')return;const a=document.createElement('dt');a.textContent=k;const b=document.createElement('dd');if(v instanceof Node)b.appendChild(v);else b.textContent=v;dl.append(a,b)};
+  row('วันที่',thDay(d)+(x.movedTo?' (เลื่อนมาจาก '+thShort(k)+')':''));
+  if(ev.kind==='shift'){const sh=SHIFTS[ev.shift]||SHIFTS.morning;row('เวลา',sh.start.replace(':','.')+'–'+sh.end.replace(':','.'))}
+  else if(ev.time)row('เวลา',ev.time.replace(':','.')+(ev.end?'–'+ev.end.replace(':','.'):''));
+  if(ev.kind==='shift'||ev.kind==='oncall'){const w=whoLine(ev,d);w.className='';w.textContent=w.textContent.replace(/^ผู้อยู่เวร: /,'');row('ผู้อยู่เวร',x.swapTo?(()=>{const sp=document.createElement('span');const ss=document.createElement('s');ss.textContent=ev.person||settings.meName;const bb=document.createElement('b');bb.style.color='var(--k-oncall)';bb.textContent=x.swapTo;sp.append(ss,' → ',bb);return sp})():(ev.person||settings.meName))}
+  if(ev.repeat&&ev.repeat.freq!=='none')row('ทำซ้ำ',repeatLabel(ev)+(ev.repeat.until?' ถึง '+thShort(ev.repeat.until):'')+' (เริ่ม '+thShort(ev.date)+')');
+  if(ev.kind==='reminder')row('ของ',ownerOf(ev)==='me'?settings.meName:settings.partnerName);
+  if(ev.place)row('สถานที่',ev.place);
+  if(ev.kind==='photo'||ev.kind==='assist'){row('ราคา','฿'+baht(ev.price));row('การโอน',ev.paid?'โอนแล้ว':'ยังไม่โอน')}
+  if(ev.note)row('โน้ต',ev.note);
+  s.appendChild(dl);
+
+  const acts=document.createElement('div');acts.className='actions';s.appendChild(acts);
+  const btn=(label,cls,fn)=>{const b=document.createElement('button');b.className='btn '+(cls||'');b.textContent=label;b.onclick=fn;acts.appendChild(b);return b};
+
+  if(ev.kind==='shift'||ev.kind==='oncall'){
+    const box=el('<div class="field"><label for="i-swap">สลับเวร: ใครอยู่แทนวันนี้</label><div class="row"><input id="i-swap" autocomplete="off" placeholder="ชื่อผู้อยู่เวรแทน" style="flex:1"><button class="btn" id="swapSave">บันทึก</button></div></div>');
+    s.insertBefore(box,acts);box.querySelector('#i-swap').value=x.swapTo||'';
+    box.querySelector('#swapSave').onclick=()=>{const v=box.querySelector('#i-swap').value.trim();setEx(id,k,{swapTo:v||null});toast(v?'สลับเวรแล้ว':'ยกเลิกการสลับแล้ว');closeSheet()};
+    if(x.swapTo)btn('ยกเลิกการสลับ','',()=>{setEx(id,k,{swapTo:null});closeSheet()});
+  }
+  if(ev.kind==='reminder')btn(x.done?'ยังไม่ได้ทำ':'ทำแล้ว ✓','primary',()=>{setEx(id,k,{done:!x.done});closeSheet()});
+  if(ev.kind==='photo'||ev.kind==='assist'){
+    btn(ev.paid?'ทำเป็นยังไม่โอน':'ลูกค้าโอนแล้ว','primary',()=>{const e2=JSON.parse(JSON.stringify(ev));e2.paid=!ev.paid;store.saveEvent(id,e2).catch(er=>toast(writeErr(er)));closeSheet()});
+    const sh=el('<div class="field"><label>สลิปโอนเงิน</label><div class="slips" id="slipGrid"></div><label class="btn" style="text-align:center;cursor:pointer" for="i-slip">แนบสลิป (รูปจากอัลบั้ม)</label><input type="file" id="i-slip" accept="image/*" hidden></div>');
+    s.insertBefore(sh,acts);
+    const grid=sh.querySelector('#slipGrid');
+    (ev.slips||[]).forEach(sid=>{const b=document.createElement('button');b.setAttribute('aria-label','ดูสลิป');grid.appendChild(b);
+      store.getSlip(sid).then(sl=>{if(sl&&typeof sl.data==='string'&&sl.data.startsWith('data:image/')){const im=document.createElement('img');im.alt='สลิป';im.src=sl.data;b.appendChild(im);b.onclick=()=>viewSlip(id,sid,sl.data)}else b.textContent='โหลดไม่ได้'}).catch(()=>{b.textContent='โหลดไม่ได้'})});
+    if(!(ev.slips||[]).length)grid.appendChild(Object.assign(document.createElement('p'),{className:'hint',textContent:'ยังไม่มีสลิป'}));
+    sh.querySelector('#i-slip').onchange=async e=>{
+      const file=e.target.files&&e.target.files[0];if(!file)return;
+      toast('กำลังแนบสลิป…');
+      try{
+        const data=await compress(file);const sid=uid();
+        await store.saveSlip(sid,{eventId:id,data,createdAt:Date.now()});
+        const e2=JSON.parse(JSON.stringify(events.get(id)));e2.slips=(e2.slips||[]).concat(sid);e2.paid=true;
+        await store.saveEvent(id,e2);toast('แนบสลิปแล้ว');openDetail(id,d);
+      }catch(err){toast(err&&err.code?writeErr(err):'อ่านรูปนี้ไม่ได้ ลองรูปอื่น')}
+    };
+  }
+  if(ev.repeat&&ev.repeat.freq&&ev.repeat.freq!=='none'){
+    const mv=el('<div class="field"><label for="i-move">เลื่อนเฉพาะรอบนี้ไปวันอื่น (รอบต่อไปยังเหมือนเดิม)</label><div class="row"><input id="i-move" type="date" style="flex:1"><button class="btn" id="moveSave">เลื่อน</button></div></div>');
+    s.insertBefore(mv,acts);mv.querySelector('#i-move').value=d;
+    mv.querySelector('#moveSave').onclick=()=>{const nd=mv.querySelector('#i-move').value;if(!nd||nd===d){closeSheet();return}
+      setEx(id,k,nd===k?{skip:null,movedTo:null}:{skip:true,movedTo:nd});sel=nd;const t=toDate(nd);view={y:t.getFullYear(),m:t.getMonth()+1};closeSheet();toast('เลื่อนไป '+thShort(nd)+' แล้ว')};
+  }
+  btn('แก้ไข','',()=>openForm(id,ev));
+  if(downloads)btn('เพิ่มลงปฏิทิน iPhone','',()=>exportIcs([[id,ev]],(titleOf(ev)||'event')+'.ics'));
+  btn('ลบ','danger',()=>askDelete(id,d));
+}
+function askDelete(id,d){
+  const ev=events.get(id);if(!ev)return;
+  const s=sheet('ลบ "'+titleOf(ev)+'"?');
+  const c=document.createElement('div');c.className='confirm';
+  const p=document.createElement('p');p.className='hint';p.style.color='var(--ink)';
+  const rep=ev.repeat&&ev.repeat.freq!=='none';
+  p.textContent=rep?'รายการนี้ทำซ้ำ เลือกได้ว่าจะลบเฉพาะวันนี้หรือลบทั้งชุด':'ลบแล้วกู้คืนไม่ได้'+((ev.slips||[]).length?' สลิปที่แนบไว้จะถูกลบด้วย':'');
+  const a=document.createElement('div');a.className='actions';
+  if(rep&&d){const b1=document.createElement('button');b1.className='btn wide';b1.textContent='ข้ามเฉพาะ '+thShort(d);b1.onclick=()=>{setEx(id,occKey(ev,d)||d,{skip:true,movedTo:null});closeSheet();toast('ข้ามวันนี้แล้ว')};a.appendChild(b1)}
+  const b2=document.createElement('button');b2.className='btn danger wide';b2.textContent=rep?'ลบทั้งชุด':'ลบ';b2.onclick=()=>{store.deleteEvent(id).catch(er=>toast(writeErr(er)));closeSheet();toast('ลบแล้ว')};
+  const b3=document.createElement('button');b3.className='btn wide';b3.textContent='ไม่ลบ';b3.onclick=closeSheet;
+  a.append(b2,b3);c.append(p,a);s.appendChild(c);
+}
+function viewSlip(id,sid,src){
+  const v=document.createElement('div');v.className='viewer';
+  const im=document.createElement('img');im.src=src;im.alt='สลิปโอนเงิน';
+  const a=document.createElement('div');a.className='actions';
+  const close=document.createElement('button');close.className='btn';close.textContent='ปิด';close.onclick=()=>v.remove();
+  const del=document.createElement('button');del.className='btn';del.textContent='ลบสลิปนี้';
+  del.onclick=async()=>{if(del.dataset.sure!=='1'){del.dataset.sure='1';del.textContent='แตะอีกครั้งเพื่อลบ';return}
+    const e2=JSON.parse(JSON.stringify(events.get(id)));e2.slips=(e2.slips||[]).filter(x=>x!==sid);
+    try{await store.saveEvent(id,e2);await store.deleteSlip(sid);toast('ลบสลิปแล้ว')}catch(er){toast(writeErr(er))}
+    v.remove();closeSheet()};
+  a.append(close,del);v.append(im,a);document.body.appendChild(v);
+}
+function compress(file,maxStart,limit){
+  return new Promise((res,rej)=>{
+    const url=URL.createObjectURL(file);const img=new Image();
+    img.onload=()=>{
+      let max=maxStart||1400,q=0.75,out='';limit=limit||220000;
+      for(let i=0;i<7;i++){
+        const sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');
+        c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+        const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);cx.drawImage(img,0,0,c.width,c.height);
+        out=c.toDataURL('image/jpeg',q);if(out.length<limit)break;max=Math.round(max*0.8);q=Math.max(0.45,q-0.06);
+      }
+      URL.revokeObjectURL(url);res(out);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('img'))};
+    img.src=url;
+  });
+}
+
+/* ---------- .ics export (adds real iPhone alerts) ---------- */
+function icsEsc(s){return String(s||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n')}
+function icsDT(d,t){return d.replace(/-/g,'')+'T'+(t||'09:00').replace(':','')+'00'}
+function exportIcs(list,filename){
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//couple-calendar//TH','CALSCALE:GREGORIAN',
+    'BEGIN:VTIMEZONE','TZID:Asia/Bangkok','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0700','TZOFFSETTO:+0700','TZNAME:ICT','END:STANDARD','END:VTIMEZONE'];
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const moved=[];list=list.slice();
+  for(let li=0;li<list.length;li++){const [id,ev]=list[li];
+    let st=startTime(ev)||'09:00',en=ev.kind==='shift'?(SHIFTS[ev.shift]||SHIFTS.morning).end:(ev.end||'');
+    if(!en){const [h,m]=st.split(':').map(Number);const tot=Math.min(h*60+m+60,23*60+59);en=pad(Math.floor(tot/60))+':'+pad(tot%60)}
+    let title=titleOf(ev);
+    if(ev.kind==='shift'||ev.kind==='oncall')title+=' ('+(ev.person||settings.meName)+')';
+    if(ev.kind==='photo'||ev.kind==='assist')title=KIND_LABEL[ev.kind]+': '+title+' ฿'+baht(ev.price);
+    L.push('BEGIN:VEVENT','UID:'+id+'@couple-calendar','DTSTAMP:'+stamp,'DTSTART;TZID=Asia/Bangkok:'+icsDT(ev.date,st),'DTEND;TZID=Asia/Bangkok:'+icsDT(ev.date,en),'SUMMARY:'+icsEsc(title));
+    if(ev.place)L.push('LOCATION:'+icsEsc(ev.place));
+    if(ev.note)L.push('DESCRIPTION:'+icsEsc(ev.note));
+    const r=ev.repeat||{};
+    if(r.freq&&r.freq!=='none'){
+      let rr={daily:'FREQ=DAILY',weekly:'FREQ=WEEKLY',monthly:'FREQ=MONTHLY',nthWeekday:'FREQ=MONTHLY;BYDAY='+nthOf(ev.date)+['SU','MO','TU','WE','TH','FR','SA'][toDate(ev.date).getDay()],everyN:'FREQ=DAILY;INTERVAL='+(r.n||5)}[r.freq];
+      if(r.until)rr+=';UNTIL='+r.until.replace(/-/g,'')+'T235959';
+      L.push('RRULE:'+rr);
+      const skips=Object.entries(ev.ex||{}).filter(([,v])=>v.skip).map(([k])=>icsDT(k,st));
+      if(skips.length)L.push('EXDATE;TZID=Asia/Bangkok:'+skips.join(','));
+      Object.entries(ev.ex||{}).filter(([,v])=>v.movedTo).forEach(([k2,v])=>{moved.push([id+'-'+k2,Object.assign({},ev,{date:v.movedTo,repeat:{freq:'none'},ex:{}})])});
+    }
+    const before=ev.kind==='reminder'?'PT0M':ev.kind==='oncall'?'PT12H':'PT60M';
+    L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(title),'TRIGGER:-'+before,'END:VALARM','END:VEVENT');
+    if(li===list.length-1&&moved.length){list.push(...moved.splice(0))}
+  }
+  L.push('END:VCALENDAR');
+  const data=L.join('\r\n');
+  downloads.save({filename:filename.replace(/[\\/:*?"<>|]/g,'_'),data:new Blob([data],{type:'text/calendar'})})
+    .then(()=>toast('บันทึกไฟล์แล้ว เปิดไฟล์เพื่อเพิ่มลงปฏิทิน'),()=>toast('ยังไม่ได้บันทึกไฟล์'));
+}
+
+/* ---------- settings ---------- */
+function openSettings(){
+  const s=sheet('ตั้งค่า');
+  const f=el('<form style="display:flex;flex-direction:column;gap:14px"><div class="two"><div class="field"><label for="i-me">ชื่อเรา</label><input id="i-me" autocomplete="off"></div><div class="field"><label for="i-pn">ชื่อแฟน</label><input id="i-pn" autocomplete="off"></div></div><div class="actions"><button class="btn primary" type="submit">บันทึกชื่อ</button></div></form>');
+  f.querySelector('#i-me').value=settings.meName;f.querySelector('#i-pn').value=settings.partnerName;
+  f.onsubmit=e=>{e.preventDefault();store.saveSettings({meName:f.querySelector('#i-me').value.trim()||'Tatoey:)',partnerName:f.querySelector('#i-pn').value.trim()||'Armkung'}).catch(er=>toast(writeErr(er)));closeSheet();toast('บันทึกแล้ว')};
+  s.appendChild(f);
+  const ah=document.createElement('div');ah.className='preset-h';ah.textContent='หน้าตา (ตั้งแยกแต่ละเครื่อง)';s.appendChild(ah);
+  const md=document.createElement('div');md.className='seg';
+  [['auto','ตามเครื่อง'],['light','สว่าง'],['dark','มืด']].forEach(([v,lab])=>{const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(pref('cc-mode','auto')===v));
+    b.onclick=()=>{setPref('cc-mode',v);md.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));applyLook()};md.appendChild(b)});
+  s.appendChild(md);
+  const sw=document.createElement('div');sw.className='swatches';
+  Object.entries(THEMES).forEach(([k,t])=>{const b=document.createElement('button');b.type='button';b.className='swatch';b.style.setProperty('--c',t.sw||t.l[0]);b.setAttribute('aria-pressed',String(pref('cc-theme','classic')===k));
+    const i=document.createElement('i');b.append(i,t.name);b.onclick=()=>{setPref('cc-theme',k);sw.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));applyLook()};sw.appendChild(b)});
+  s.appendChild(sw);
+  const bgRow=el('<div class="actions"><label class="btn wide" style="text-align:center;cursor:pointer" for="i-bg">อัปโหลดรูปพื้นหลัง</label><input type="file" id="i-bg" accept="image/*" hidden></div>');
+  if(pref('cc-bg','')){const rm=document.createElement('button');rm.type='button';rm.className='btn';rm.textContent='เอารูปออก';rm.onclick=()=>{setPref('cc-bg',null);applyLook();rm.remove()};bgRow.appendChild(rm)}
+  bgRow.querySelector('#i-bg').onchange=async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;
+    try{const data=await compress(file,1600,900000);if(!setPref('cc-bg',data)){toast('รูปใหญ่เกินไปสำหรับเครื่องนี้ ลองรูปอื่น');return}applyLook();toast('เปลี่ยนพื้นหลังแล้ว');openSettings()}catch(er){toast('อ่านรูปนี้ไม่ได้ ลองรูปอื่น')}};
+  s.appendChild(bgRow);
+  const dh=document.createElement('div');dh.className='preset-h';dh.textContent='เครื่องนี้เป็นของใคร';s.appendChild(dh);
+  const seg=document.createElement('div');seg.className='seg';seg.style.gridTemplateColumns='repeat(2,1fr)';
+  [['me',settings.meName],['partner',settings.partnerName]].forEach(([v,lab])=>{const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(device===v));
+    b.onclick=()=>{setDevice(v);seg.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))};seg.appendChild(b)});
+  s.appendChild(seg);
+  const dp=document.createElement('p');dp.className='hint';dp.textContent='สรุปรายได้งาน '+settings.partnerName+' จะขึ้นเฉพาะเครื่องที่ตั้งเป็นของ '+settings.partnerName;s.appendChild(dp);
+  const h=document.createElement('div');h.className='preset-h';h.textContent='แจ้งเตือนเด้งบน iPhone';s.appendChild(h);
+  const on=pushSupported()&&Notification.permission==='granted'&&!!pref('cc-push-id','');
+  const p=document.createElement('p');p.className='hint';
+  p.textContent=on?'เปิดอยู่ เครื่องนี้จะได้แจ้งเตือนตามเวลา (เวรเตือนก่อน 1 ชั่วโมง ออนคอลเตือน 2 ทุ่มคืนก่อน งานเตือนก่อน 1 ชั่วโมง)':(isStandalone()?'กดเปิดแล้วกด "อนุญาต" เมื่อ iPhone ถาม':'ต้องเพิ่มแอปไว้หน้าโฮมก่อน (Safari → แชร์ → เพิ่มไปยังหน้าจอโฮม) แล้วเปิดจากไอคอน');
+  s.appendChild(p);
+  const sc=document.createElement('div');sc.className='seg';sc.style.gridTemplateColumns='repeat(2,1fr)';
+  [['mine','เฉพาะของฉัน'],['all','ของทั้งสองคน']].forEach(([v,lab])=>{const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(pref('cc-push-scope','mine')===v));
+    b.onclick=()=>{setPref('cc-push-scope',v);sc.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));syncPush().catch(()=>{})};sc.appendChild(b)});
+  s.appendChild(sc);
+  const pa=document.createElement('div');pa.className='actions';
+  const pb=document.createElement('button');pb.className='btn '+(on?'':'primary');pb.textContent=on?'ปิดแจ้งเตือนเครื่องนี้':'เปิดแจ้งเตือน';
+  pb.onclick=()=>{(on?disablePush():enablePush()).catch(er=>toast('เปิดแจ้งเตือนไม่สำเร็จ ('+(er&&er.message||'error')+')'))};pa.appendChild(pb);s.appendChild(pa);
+  if(store.user){
+    const h2=document.createElement('div');h2.className='preset-h';h2.textContent='บัญชี';s.appendChild(h2);
+    const p2=document.createElement('p');p2.className='hint';p2.textContent='เข้าสู่ระบบด้วย '+(store.user.email||'');s.appendChild(p2);
+    const la=document.createElement('div');la.className='actions';const lo=document.createElement('button');lo.className='btn';lo.textContent='ออกจากระบบ';
+    lo.onclick=()=>{closeSheet();store.auth.signOut().then(()=>location.reload())};la.appendChild(lo);s.appendChild(la);
+  }
+}
+
+let toastT;function toast(m){document.querySelectorAll('.toast').forEach(t=>t.remove());const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;document.body.appendChild(t);clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),2600)}
+
+/* ---------- wire ---------- */
+$('prev').onclick=()=>{view.m--;if(view.m<1){view.m=12;view.y--}render()};
+$('next').onclick=()=>{view.m++;if(view.m>12){view.m=1;view.y++}render()};
+$('todayBtn').onclick=()=>{const d=new Date();view={y:d.getFullYear(),m:d.getMonth()+1};sel=todayS();render()};
+document.querySelectorAll('header .seg button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;try{localStorage.setItem('cc-filter',filter)}catch(e){}render()});
+$('fab').onclick=openPicker;$('settingsBtn').onclick=openSettings;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.querySelectorAll('.viewer').forEach(v=>v.remove());closeSheet()}});
+applyLook();
+render();
+store.init();
+downloads={save({filename,data}){const url=URL.createObjectURL(data);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),8000);return Promise.resolve()}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ---------- login ---------- */
+const authMsg=c=>({'auth/invalid-email':'อีเมลไม่ถูกต้อง','auth/user-not-found':'ยังไม่มีบัญชีนี้ กด "สมัครครั้งแรก"','auth/wrong-password':'รหัสผ่านไม่ถูก','auth/invalid-credential':'อีเมลหรือรหัสผ่านไม่ถูก ถ้ายังไม่เคยสมัคร กด "สมัครครั้งแรก"','auth/email-already-in-use':'อีเมลนี้สมัครแล้ว กด "เข้าสู่ระบบ" แทน','auth/weak-password':'รหัสผ่านต้องมีอย่างน้อย 6 ตัว','auth/too-many-requests':'ลองหลายครั้งเกินไป รอสักครู่','auth/network-request-failed':'ต่ออินเทอร์เน็ตไม่ได้'}[c]||'เข้าสู่ระบบไม่สำเร็จ ('+c+')');
+const lv=()=>({e:$('l-email').value.trim(),p:$('l-pass').value});
+$('loginForm').onsubmit=e=>{e.preventDefault();$('l-err').textContent='';const {e:em,p}=lv();store.auth.signInWithEmailAndPassword(em,p).catch(er=>$('l-err').textContent=authMsg(er.code))};
+$('l-signup').onclick=()=>{$('l-err').textContent='';const {e:em,p}=lv();if(!em||p.length<6){$('l-err').textContent='ใส่อีเมลและรหัสผ่านอย่างน้อย 6 ตัวก่อน';return}store.auth.createUserWithEmailAndPassword(em,p).catch(er=>$('l-err').textContent=authMsg(er.code))};
+$('l-reset').onclick=()=>{const {e:em}=lv();if(!em){$('l-err').textContent='ใส่อีเมลก่อน แล้วกดลืมรหัสผ่านอีกครั้ง';return}store.auth.sendPasswordResetEmail(em).then(()=>$('l-err').textContent='ส่งลิงก์ตั้งรหัสใหม่ไปที่อีเมลแล้ว',er=>$('l-err').textContent=authMsg(er.code))};
+
+/* ---------- who uses this phone ---------- */
+function askWho(){
+  const s=sheet('ใครใช้เครื่องนี้');
+  const p=document.createElement('p');p.className='hint';p.textContent='เลือกครั้งเดียว ใช้กำหนดว่าจะได้แจ้งเตือนของใคร และสรุปรายได้จะขึ้นเฉพาะเครื่องของ '+settings.partnerName;s.appendChild(p);
+  const a=document.createElement('div');a.className='actions';
+  [['me',settings.meName],['partner',settings.partnerName]].forEach(([v,lab])=>{const b=document.createElement('button');b.className='btn wide';b.textContent=lab;b.onclick=()=>{setDevice(v);closeSheet()};a.appendChild(b)});
+  s.appendChild(a);
+}
+function setDevice(v){device=v;setPref('cc-device',v);setPref('cc-device-set','1');render();syncPush().catch(()=>{})}
+
+/* ---------- push notifications ---------- */
+const pushSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const isStandalone=()=>window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+function b64u(s){const p='='.repeat((4-s.length%4)%4);const b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))}
+async function hashId(t){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return Array.from(new Uint8Array(d)).slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function syncPush(){
+  if(!pushSupported()||store.mode!=='remote'||Notification.permission!=='granted')return;
+  const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();if(!sub)return;
+  const j=sub.toJSON();const id=await hashId(j.endpoint);setPref('cc-push-id',id);
+  await store.db.collection('pushSubs').doc(id).set({sub:j,role:device,scope:pref('cc-push-scope','mine'),uid:store.user.uid,updatedAt:Date.now()});
+}
+async function enablePush(){
+  const key=(window.APP_CONFIG||{}).vapidPublicKey;
+  if(!key){toast('ยังไม่ได้ตั้งค่าระบบแจ้งเตือน');return}
+  if(!pushSupported()||!isStandalone()){toast('เปิดแอปจากไอคอนบนหน้าโฮมก่อน แล้วกดเปิดแจ้งเตือนอีกครั้ง');return}
+  const perm=await Notification.requestPermission();
+  if(perm!=='granted'){toast('ยังไม่ได้อนุญาต เปิดได้ที่ การตั้งค่า iPhone → การแจ้งเตือน → ปฏิทินเรา');return}
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
+  await syncPush();toast('เปิดแจ้งเตือนแล้ว');openSettings();
+}
+async function disablePush(){
+  try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}
+  const id=pref('cc-push-id','');if(id&&store.mode==='remote')await store.db.collection('pushSubs').doc(id).delete().catch(()=>{});
+  setPref('cc-push-id',null);toast('ปิดแจ้งเตือนแล้ว');openSettings();
+}
+})();
+</script>
+</body>
+</html>

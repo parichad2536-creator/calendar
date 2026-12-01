@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only these two accounts can read or change anything.
+    function member() {
+      return request.auth != null
+        && request.auth.token.email in ['YOUR_EMAIL', 'PARTNER_EMAIL'];
+    }
+    match /{document=**} {
+      allow read, write: if member();
+    }
+  }
+}
