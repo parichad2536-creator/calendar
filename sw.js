@@ -1,6 +1,6 @@
 // Service worker: shows push notifications and keeps the app shell available offline.
-const CACHE = 'cal-shell-v1';
-const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png'];
+const CACHE = 'cal-shell-v2';
+const SHELL = ['./', './index.html', './config.js', './holidays.js', './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

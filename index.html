@@ -88,6 +88,13 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .cell{min-height:64px;border:0;border-top:1px solid var(--line);background:transparent;padding:4px 2px 4px;display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:center;min-width:0}
 .cell.out{opacity:.38}
 .cell .num{font-size:13px;font-variant-numeric:tabular-nums;width:24px;height:24px;line-height:24px;border-radius:50%;margin:0 auto}
+.cell.hol .num{color:var(--danger);font-weight:600}
+.cell .hl{font-size:9px;line-height:1.2;color:var(--danger);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+.cell .hl.day{color:var(--muted)}
+.holi{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--r);background:var(--warn-soft);color:var(--ink);font-size:14px}
+.holi b{color:var(--danger);font-weight:600}
+.holi.day{background:var(--surface-2)}
+.holi.day b{color:var(--muted)}
 .cell.today .num{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .cell.sel{background:var(--accent-soft)}
 .cell .bars{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -198,6 +205,11 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 
   <div class="section-h"><h2>แจ้งเตือนที่จะถึง</h2><span class="sub">14 วันข้างหน้า</span></div>
   <div class="list" id="upList"></div>
+
+  <div id="holBox">
+    <div class="section-h"><h2>วันหยุดและวันสำคัญ</h2><span class="sub">ที่จะถึง</span></div>
+    <div class="list" id="holList"></div>
+  </div>
 </div>
 
 <button class="fab" id="fab" aria-label="เพิ่มนัด">+</button>
@@ -219,6 +231,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
+<script src="holidays.js"></script>
 <script>
 (function(){
 "use strict";
@@ -270,6 +283,17 @@ let filter='all';
 try{const f=localStorage.getItem('cc-filter');if(f)filter=f}catch(e){}
 let device='me';try{device=localStorage.getItem('cc-device')||'me'}catch(e){}
 let downloads=null;
+const holMap={};
+(window.THAI_HOLIDAYS||[]).forEach(([d,n,t])=>{(holMap[d]=holMap[d]||[]).push({n,t})});
+const yearsDone={};
+function holidaysOn(d){
+  if(pref('cc-hol','on')==='off')return [];
+  const y=+d.slice(0,4);
+  if(!yearsDone[y]&&window.THAI_YEARLY_DAYS){yearsDone[y]=1;window.THAI_YEARLY_DAYS(y).forEach(([dd,n,t])=>{(holMap[dd]=holMap[dd]||[]).push({n,t})})}
+  return holMap[d]||[];
+}
+const isOff=h=>h.t!=='day';
+function holEl(h){const e=document.createElement('div');e.className='holi'+(isOff(h)?'':' day');const b=document.createElement('b');b.textContent=isOff(h)?(h.t==='sub'?'วันหยุดชดเชย':h.t==='special'?'วันหยุดพิเศษ':'วันหยุด'):'วันสำคัญ';e.append(b,h.n);return e}
 const THEMES={classic:{name:'คลาสสิก',sw:'#1B2130'},sea:{name:'ฟ้าทะเล',l:['#1F6FA8','#FFFFFF','#DCEBF6'],d:['#6FB3DA','#0F1A22','#1D3342']},pink:{name:'ชมพู',l:['#C2477F','#FFFFFF','#F8E1EC'],d:['#F08DBA','#2A0F1C','#3A2232']},mint:{name:'มิ้นต์',l:['#1F8A6E','#FFFFFF','#DDF2EA'],d:['#5ED1AE','#0D201A','#18352A']},lavender:{name:'ลาเวนเดอร์',l:['#6A55C7','#FFFFFF','#E8E3FA'],d:['#A99BF2','#18122E','#2A2448']},sunset:{name:'ส้ม',l:['#C8621B','#FFFFFF','#FBE8D8'],d:['#F2A05E','#2A1608','#3A2614']}};
 const pref=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
 const setPref=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);return true}catch(e){return false}};
@@ -403,7 +427,7 @@ function render(){
   document.querySelectorAll('header .seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.f===filter)));
   $('f-me').textContent=settings.meName;$('f-partner').textContent=settings.partnerName;$('moneyTitle').textContent='รายได้งาน '+settings.partnerName;
   $('monthTitle').textContent=thMonth(view.y,view.m);
-  renderGrid();renderDay();renderMoney();renderUpcoming();
+  renderGrid();renderDay();renderMoney();renderUpcoming();renderHolidays();
 }
 function renderGrid(){
   const g=$('grid');g.textContent='';
@@ -415,9 +439,11 @@ function renderGrid(){
     const b=document.createElement('button');b.className='cell';
     if(d.getMonth()+1!==view.m)b.classList.add('out');
     if(s===t)b.classList.add('today');if(s===sel)b.classList.add('sel');
+    const hs=holidaysOn(s);if(hs.some(isOff))b.classList.add('hol');
     const items=onDay(s);
     b.setAttribute('aria-label',thDay(s)+(items.length?' มี '+items.length+' รายการ':''));
     const n=document.createElement('span');n.className='num';n.textContent=d.getDate();b.appendChild(n);
+    if(hs.length){const hl=document.createElement('span');hl.className='hl'+(hs.some(isOff)?'':' day');hl.textContent=hs[0].n.replace(/^วัน/,'');b.appendChild(hl)}
     const bars=document.createElement('span');bars.className='bars';
     items.slice(0,3).forEach(({ev})=>{const x=document.createElement('span');x.className='bar lbl';x.style.setProperty('--c','var('+colorOf(ev)+')');x.textContent=shortLabel(ev);bars.appendChild(x)});
     b.appendChild(bars);
@@ -464,6 +490,7 @@ function renderDay(){
   $('dayTitle').textContent=sel===todayS()?'วันนี้ · '+thShort(sel):thDay(sel);
   const items=onDay(sel);$('dayCount').textContent=items.length?items.length+' รายการ':'';
   const L=$('dayList');L.textContent='';
+  holidaysOn(sel).forEach(h=>L.appendChild(holEl(h)));
   if(!items.length){
     const e=document.createElement('div');e.className='empty';
     const p=document.createElement('div');p.textContent=events.size?'วันนี้ว่าง ไม่มีเวรหรือนัด เพิ่มได้เลย':'ยังไม่มีอะไรในปฏิทิน เริ่มจากลงเวรหรืองานแรกได้เลย';
@@ -486,6 +513,14 @@ function renderUpcoming(){
   for(let i=0;i<14;i++){onDay(s).forEach(o=>{if(o.ev.kind==='reminder'||o.ev.kind==='oncall'){const x=(o.ev.ex||{})[s]||{};if(!x.done)out.push(o)}});s=addDays(s,1)}
   if(!out.length){const e=document.createElement('div');e.className='empty';e.textContent='ไม่มีแจ้งเตือนหรือเวรออนคอลใน 14 วันนี้';L.appendChild(e);return}
   out.slice(0,12).forEach(o=>L.appendChild(itemEl(o,true)));
+}
+function renderHolidays(){
+  const L=$('holList');if(!L)return;L.textContent='';
+  $('holBox').hidden=pref('cc-hol','on')==='off';
+  let s=todayS();const out=[];
+  for(let i=0;i<60&&out.length<5;i++){holidaysOn(s).forEach(h=>out.push([s,h]));s=addDays(s,1)}
+  if(!out.length){const e=document.createElement('div');e.className='empty';e.textContent='ไม่มีวันหยุดใน 60 วันข้างหน้า';L.appendChild(e);return}
+  out.forEach(([d,h])=>{const e=holEl(h);const sp=document.createElement('span');sp.style.cssText='margin-left:auto;color:var(--muted);white-space:nowrap';sp.textContent=thShort(d);e.appendChild(sp);e.style.cursor='pointer';e.onclick=()=>{sel=d;const t=toDate(d);view={y:t.getFullYear(),m:t.getMonth()+1};render();window.scrollTo({top:0,behavior:'smooth'})};L.appendChild(e)});
 }
 
 /* ---------- sheets ---------- */
@@ -737,6 +772,11 @@ function openSettings(){
   bgRow.querySelector('#i-bg').onchange=async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;
     try{const data=await compress(file,1600,900000);if(!setPref('cc-bg',data)){toast('รูปใหญ่เกินไปสำหรับเครื่องนี้ ลองรูปอื่น');return}applyLook();toast('เปลี่ยนพื้นหลังแล้ว');openSettings()}catch(er){toast('อ่านรูปนี้ไม่ได้ ลองรูปอื่น')}};
   s.appendChild(bgRow);
+  const hh=document.createElement('div');hh.className='preset-h';hh.textContent='วันหยุดราชการและวันสำคัญ';s.appendChild(hh);
+  const hs=document.createElement('div');hs.className='seg';hs.style.gridTemplateColumns='repeat(2,1fr)';
+  [['on','แสดง'],['off','ซ่อน']].forEach(([v,lab])=>{const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(pref('cc-hol','on')===v));
+    b.onclick=()=>{setPref('cc-hol',v);hs.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()};hs.appendChild(b)});
+  s.appendChild(hs);
   const dh=document.createElement('div');dh.className='preset-h';dh.textContent='เครื่องนี้เป็นของใคร';s.appendChild(dh);
   const seg=document.createElement('div');seg.className='seg';seg.style.gridTemplateColumns='repeat(2,1fr)';
   [['me',settings.meName],['partner',settings.partnerName]].forEach(([v,lab])=>{const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(device===v));
