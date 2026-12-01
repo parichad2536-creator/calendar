@@ -1,6 +1,6 @@
 // Sends due calendar reminders as web push notifications.
-// Runs every 15 minutes from GitHub Actions. Needs three secrets:
-//   FIREBASE_SERVICE_ACCOUNT (JSON key), VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY.
+// Runs every 15 minutes from GitHub Actions. Needs two secrets:
+//   FIREBASE_SERVICE_ACCOUNT (JSON key) and VAPID_PRIVATE_KEY; VAPID_PUBLIC_KEY is set in the workflow.
 import admin from 'firebase-admin';
 import webpush from 'web-push';
 

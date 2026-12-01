@@ -21,5 +21,5 @@ jobs:
         working-directory: scripts
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PUBLIC_KEY: BP8GmSQFVn_5oPCSbkSmxwNlVy2evX4CgeNbas0Vsr96KYCv013h9HkuU4m4GMyQ01EwNuV93_zGxQx1_xFvusc
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
