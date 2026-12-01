@@ -1,6 +1,7 @@
 // Sends due calendar reminders as web push notifications.
-// Runs every 15 minutes from GitHub Actions. Needs two secrets:
-//   FIREBASE_SERVICE_ACCOUNT (JSON key) and VAPID_PRIVATE_KEY; VAPID_PUBLIC_KEY is set in the workflow.
+// Runs every 15 minutes from GitHub Actions. Needs one secret: FIREBASE_SERVICE_ACCOUNT (JSON key).
+// On its first run it creates the push key pair and keeps it in Firestore at config/push,
+// where the app reads the public half.
 import admin from 'firebase-admin';
 import webpush from 'web-push';
 
@@ -8,7 +9,15 @@ const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || '{}');
 if (!sa.project_id) { console.log('FIREBASE_SERVICE_ACCOUNT is not set; nothing to do.'); process.exit(0); }
 admin.initializeApp({ credential: admin.credential.cert(sa) });
 const db = admin.firestore();
-webpush.setVapidDetails('mailto:calendar@example.invalid', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+const pushRef = db.doc('config/push');
+let pushKeys = await pushRef.get();
+if (!pushKeys.exists) {
+  const k = webpush.generateVAPIDKeys();
+  await pushRef.create({ publicKey: k.publicKey, privateKey: k.privateKey, createdAt: Date.now() }).catch(() => {});
+  pushKeys = await pushRef.get();
+  console.log('Created push keys.');
+}
+webpush.setVapidDetails('mailto:calendar@example.invalid', pushKeys.get('publicKey'), pushKeys.get('privateKey'));
 
 const WINDOW_MIN = 75; // send anything that fell due in the last 75 minutes and was not sent yet
 const SHIFTS = { morning: ['08:30', '12:00', 'เวรเช้า'], afternoon: ['12:30', '16:00', 'เวรบ่าย'], evening: ['16:30', '19:30', 'เวรเย็น'] };
@@ -63,6 +72,17 @@ function alertFor(ev, d, x, names) {
   }
   const t = ev.time || '09:00';
   return { at: bkkMs(d, t), title: ev.title || 'แจ้งเตือน', body: t.replace(':', '.') + (ev.note ? ' · ' + ev.note : '') };
+}
+
+// One-time move of the entries from the first version of the calendar.
+const seedRef = db.doc('config/seed');
+if (!(await seedRef.get()).exists) {
+  const empty = (await db.collection('events').limit(1).get()).empty;
+  if (empty) {
+    await db.collection('events').doc('mx0zcz0lya23px').set({ kind: 'oncall', date: '2026-11-28', person: 'Tatoey:)', repeat: { freq: 'everyN', n: 5 }, ex: {}, note: '', createdAt: 1795904819013, updatedAt: 1795904819013 });
+    console.log('Copied entries from the first version.');
+  }
+  await seedRef.set({ doneAt: Date.now() });
 }
 
 const now = Date.now();

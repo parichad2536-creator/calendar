@@ -807,9 +807,9 @@ async function syncPush(){
   await store.db.collection('pushSubs').doc(id).set({sub:j,role:device,scope:pref('cc-push-scope','mine'),uid:store.user.uid,updatedAt:Date.now()});
 }
 async function enablePush(){
-  const key=(window.APP_CONFIG||{}).vapidPublicKey;
-  if(!key){toast('ยังไม่ได้ตั้งค่าระบบแจ้งเตือน');return}
   if(!pushSupported()||!isStandalone()){toast('เปิดแอปจากไอคอนบนหน้าโฮมก่อน แล้วกดเปิดแจ้งเตือนอีกครั้ง');return}
+  let key='';try{const c=await store.db.doc('config/push').get();key=c.exists?c.get('publicKey'):''}catch(e){}
+  if(!key){toast('ระบบแจ้งเตือนยังไม่พร้อม ลองใหม่อีกครั้งในอีก 15 นาที');return}
   const perm=await Notification.requestPermission();
   if(perm!=='granted'){toast('ยังไม่ได้อนุญาต เปิดได้ที่ การตั้งค่า iPhone → การแจ้งเตือน → ปฏิทินเรา');return}
   const reg=await navigator.serviceWorker.ready;

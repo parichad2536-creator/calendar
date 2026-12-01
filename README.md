@@ -7,6 +7,6 @@ Shared calendar for two people. A static web app (GitHub Pages) that stores data
 - `scripts/send-reminders.mjs` + `.github/workflows/reminders.yml`: every 15 minutes, sends reminders that are due.
 - `firestore.rules.example`: access rules to paste into Firebase console (fill in the two emails there, not here).
 
-Secrets (GitHub → Settings → Secrets and variables → Actions): `FIREBASE_SERVICE_ACCOUNT` (the whole service-account JSON) and `VAPID_PRIVATE_KEY`. The public push key is in `config.js` and the workflow.
+Secret (GitHub → Settings → Secrets and variables → Actions): `FIREBASE_SERVICE_ACCOUNT`, the whole service-account JSON file. The workflow creates the push key pair on its first run and stores it in Firestore at `config/push`.
 
 Note: GitHub pauses scheduled workflows in a repository with no commits for 60 days. If reminders stop, re-enable the workflow in the Actions tab.
