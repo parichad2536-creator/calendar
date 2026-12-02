@@ -114,6 +114,10 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .item .who s{color:var(--muted)}
 .item .who b{color:var(--k-oncall);font-weight:600}
 .item.done .t{text-decoration:line-through;color:var(--muted)}
+.item.covered .t{text-decoration:line-through;text-decoration-thickness:2px;color:var(--muted)}
+.item.covered .stripe{opacity:.45}
+.item .cov{display:inline-block;margin-left:6px;font-size:11.5px;font-weight:600;color:var(--k-oncall);border:1px solid currentColor;border-radius:999px;padding:0 7px;vertical-align:1px;text-decoration:none}
+.bar.lbl.covered{opacity:.5;text-decoration:line-through;text-decoration-thickness:1.5px}
 .tag{font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;font-weight:500}
 .tag.me{background:var(--me-soft);color:var(--me)} .tag.partner{background:var(--partner-soft);color:var(--partner)}
 .tag.paid{background:var(--good-soft);color:var(--good)} .tag.unpaid{background:var(--warn-soft);color:var(--warn)}
@@ -445,18 +449,19 @@ function renderGrid(){
     const n=document.createElement('span');n.className='num';n.textContent=d.getDate();b.appendChild(n);
     if(hs.length){const hl=document.createElement('span');hl.className='hl'+(hs.some(isOff)?'':' day');hl.textContent=hs[0].n.replace(/^วัน/,'');b.appendChild(hl)}
     const bars=document.createElement('span');bars.className='bars';
-    items.slice(0,3).forEach(({ev})=>{const x=document.createElement('span');x.className='bar lbl';x.style.setProperty('--c','var('+colorOf(ev)+')');x.textContent=shortLabel(ev);bars.appendChild(x)});
+    items.slice(0,3).forEach(({ev,k})=>{const x=document.createElement('span');x.className='bar lbl'+(isCovered(ev,k)?' covered':'');x.style.setProperty('--c','var('+colorOf(ev)+')');x.textContent=shortLabel(ev);bars.appendChild(x)});
     b.appendChild(bars);
     if(items.length>3){const m=document.createElement('span');m.className='more';m.textContent='+'+(items.length-3);b.appendChild(m)}
     b.onclick=()=>{sel=s;render()};
     g.appendChild(b);
   }
 }
+function isCovered(ev,k){return (ev.kind==='shift'||ev.kind==='oncall')&&!!(((ev.ex||{})[k]||{}).swapTo)}
 function whoLine(ev,d){
   const x=(ev.ex||{})[occKey(ev,d)||d]||{};
   const base=ev.person||settings.meName;
   const el=document.createElement('span');el.className='m who';
-  if(x.swapTo){const s=document.createElement('s');s.textContent=base;const b=document.createElement('b');b.textContent=x.swapTo;el.append('ผู้อยู่เวร: ',s,' → ',b,' (สลับเวร)')}
+  if(x.swapTo){const s=document.createElement('s');s.textContent=base;const b=document.createElement('b');b.textContent=x.swapTo;el.append('ผู้อยู่เวร: ',s,' → ',b,' อยู่แทน')}
   else el.textContent='ผู้อยู่เวร: '+base;
   return el;
 }
@@ -464,9 +469,11 @@ function itemEl(o,showDate){
   const {id,ev,d,k}=o;const x=(ev.ex||{})[k]||{};
   const b=document.createElement('button');b.className='item';b.style.setProperty('--c','var('+colorOf(ev)+')');
   if(x.done)b.classList.add('done');
+  if(isCovered(ev,k))b.classList.add('covered');
   const st=document.createElement('span');st.className='stripe';
   const main=document.createElement('span');main.className='main';
   const t=document.createElement('span');t.className='t';t.textContent=titleOf(ev);main.appendChild(t);
+  if(isCovered(ev,k)){const c=document.createElement('span');c.className='cov';c.textContent='มีคนอยู่แทน';const w=document.createElement('span');w.style.cssText='display:flex;align-items:center;flex-wrap:wrap';t.replaceWith(w);w.append(t,c)}
   const meta=[];
   if(showDate)meta.push(thShort(d));
   if(ev.kind==='shift'){const s=SHIFTS[ev.shift]||SHIFTS.morning;meta.push(s.start.replace(':','.')+'–'+s.end.replace(':','.'))}
@@ -637,10 +644,10 @@ function openDetail(id,d){
   const btn=(label,cls,fn)=>{const b=document.createElement('button');b.className='btn '+(cls||'');b.textContent=label;b.onclick=fn;acts.appendChild(b);return b};
 
   if(ev.kind==='shift'||ev.kind==='oncall'){
-    const box=el('<div class="field"><label for="i-swap">สลับเวร: ใครอยู่แทนวันนี้</label><div class="row"><input id="i-swap" autocomplete="off" placeholder="ชื่อผู้อยู่เวรแทน" style="flex:1"><button class="btn" id="swapSave">บันทึก</button></div></div>');
+    const box=el('<div class="field"><label for="i-swap">มีคนอยู่เวรแทน: ใส่ชื่อคนที่อยู่แทนวันนี้</label><div class="row"><input id="i-swap" autocomplete="off" placeholder="ชื่อผู้อยู่เวรแทน" style="flex:1"><button class="btn" id="swapSave">บันทึก</button></div></div>');
     s.insertBefore(box,acts);box.querySelector('#i-swap').value=x.swapTo||'';
-    box.querySelector('#swapSave').onclick=()=>{const v=box.querySelector('#i-swap').value.trim();setEx(id,k,{swapTo:v||null});toast(v?'สลับเวรแล้ว':'ยกเลิกการสลับแล้ว');closeSheet()};
-    if(x.swapTo)btn('ยกเลิกการสลับ','',()=>{setEx(id,k,{swapTo:null});closeSheet()});
+    box.querySelector('#swapSave').onclick=()=>{const v=box.querySelector('#i-swap').value.trim();setEx(id,k,{swapTo:v||null});toast(v?'บันทึกแล้ว เวรนี้จะขึ้นขีดฆ่า':'ยกเลิกคนอยู่แทนแล้ว');closeSheet()};
+    if(x.swapTo)btn('ยกเลิกคนอยู่แทน','',()=>{setEx(id,k,{swapTo:null});closeSheet()});
   }
   if(ev.kind==='reminder')btn(x.done?'ยังไม่ได้ทำ':'ทำแล้ว ✓','primary',()=>{setEx(id,k,{done:!x.done});closeSheet()});
   if(ev.kind==='photo'||ev.kind==='assist'){
