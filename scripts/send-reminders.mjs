@@ -50,6 +50,7 @@ function occIndex(ev, d) {
   switch (r.freq) {
     case 'daily': case 'everyN': i = diff % iv ? -1 : diff / iv; break;
     case 'weekly': i = diff % (7 * iv) ? -1 : diff / (7 * iv); break;
+    case 'course': i = [...new Set([ev.date].concat(r.dates || []))].sort().indexOf(d); break; // dates are added one at a time
     case 'monthly': i = b.d === Math.min(a.d, dim(b.y, b.m)) && md % iv === 0 ? md / iv : -1; break;
     case 'nthWeekday': {
       if (dow(d) !== dow(ev.date) || md % iv) { i = -1; break; }

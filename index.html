@@ -249,7 +249,9 @@ function nthLabel(s,iv){const n=nthOf(s);return 'วัน'+TH_DOW[toDate(s).get
 const FREQ_UNIT={daily:'วัน',everyN:'วัน',weekly:'สัปดาห์',monthly:'เดือน',nthWeekday:'เดือน'};
 /* repeat.n = every how many days/weeks/months (everyN is the old "every N days" and defaults to 5) */
 function intervalOf(r){return Math.max(1,Math.round(Number(r.n))||(r.freq==='everyN'?5:1))}
+function courseDates(ev){const r=ev.repeat||{};return [...new Set([ev.date].concat(r.dates||[]))].filter(Boolean).sort()}
 function repeatLabel(ev){const r=ev.repeat||{};const iv=intervalOf(r);let t;
+  if(r.freq==='course')return 'คอร์ส '+(r.count||courseDates(ev).length)+' ครั้ง';
   if(r.freq==='nthWeekday')t=nthLabel(ev.date,iv);else if(iv>1&&FREQ_UNIT[r.freq])t='ทุก '+iv+' '+FREQ_UNIT[r.freq];else t=FREQ_LABEL[r.freq]||'';
   if(r.count)t+=' รวม '+r.count+' ครั้ง';return t}
 const PRESETS=[
@@ -257,7 +259,7 @@ const PRESETS=[
  {g:'me',label:'เวรบ่าย',sub:'12.30–16.00',c:'--k-afternoon',make:()=>({kind:'shift',shift:'afternoon'})},
  {g:'me',label:'เวรเย็น',sub:'16.30–19.30',c:'--k-evening',make:()=>({kind:'shift',shift:'evening'})},
  {g:'me',label:'เวรออนคอล',sub:'วนทุก 5 วัน',c:'--k-oncall',make:()=>({kind:'oncall',repeat:{freq:'everyN',n:5}})},
- {g:'me',label:'เลเซอร์ขน',sub:'คอร์ส 10 ครั้ง เดือนละครั้ง',c:'--k-rem-me',make:()=>({kind:'reminder',owner:'me',title:'เลเซอร์ขน',time:'10:00',repeat:{freq:'monthly',count:10}})},
+ {g:'me',label:'เลเซอร์ขน',sub:'คอร์ส 10 ครั้ง ลงนัดทีละครั้ง',c:'--k-rem-me',make:()=>({kind:'reminder',owner:'me',title:'เลเซอร์ขน',time:'10:00',repeat:{freq:'course',count:10}})},
  {g:'me',label:'ลูน่าอาแบร์',sub:'ตั้งรอบได้',c:'--k-rem-me',make:()=>({kind:'reminder',owner:'me',title:'ลูน่าอาแบร์',time:'09:00',repeat:{freq:'monthly'}})},
  {g:'me',label:'พาแม่ไปหาหมอ',sub:'นัดหมอ',c:'--k-rem-me',make:()=>({kind:'reminder',owner:'me',title:'พาแม่ไปหาหมอ',time:'09:00',repeat:{freq:'none'}})},
  {g:'me',label:'แจ้งเตือนอื่น ๆ',sub:'ตั้งชื่อเอง',c:'--k-rem-me',make:()=>({kind:'reminder',owner:'me',time:'09:00'})},
@@ -407,6 +409,7 @@ function occIndex(ev,d){
     case 'daily':case 'everyN':i=diff%iv?-1:diff/iv;break;
     case 'weekly':i=diff%(7*iv)?-1:diff/(7*iv);break;
     case 'monthly':i=b.d===Math.min(a.d,dim(b.y,b.m))&&md%iv===0?md/iv:-1;break;
+    case 'course':i=courseDates(ev).indexOf(d);break;
     case 'nthWeekday':{if(toDate(d).getDay()!==toDate(ev.date).getDay()||md%iv){i=-1;break}const n=nthOf(ev.date);i=(n===-1?b.d+7>dim(b.y,b.m):Math.ceil(b.d/7)===n)?md/iv:-1;break}
     default:i=diff===0?0:-1;
   }
@@ -494,7 +497,7 @@ function itemEl(o,showDate){
   if(showDate)meta.push(thShort(d));
   if(ev.kind==='shift'){const s=SHIFTS[ev.shift]||SHIFTS.morning;meta.push(s.start.replace(':','.')+'–'+s.end.replace(':','.'))}
   else if(ev.time)meta.push(ev.time.replace(':','.')+(ev.end?'–'+ev.end.replace(':','.'):''));
-  if(ev.repeat&&ev.repeat.freq&&ev.repeat.freq!=='none')meta.push(repeatLabel(ev));if(x.movedTo)meta.push('เลื่อนมาจาก '+thShort(k));
+  if(ev.repeat&&ev.repeat.freq&&ev.repeat.freq!=='none'){const r=ev.repeat;if(r.count&&occIndex(ev,k)>=0)meta.push((r.freq==='course'?'':repeatLabel(ev).replace(/ รวม .*/,'')+' · ')+'ครั้งที่ '+(occIndex(ev,k)+1)+'/'+r.count);else meta.push(repeatLabel(ev))}if(x.movedTo)meta.push('เลื่อนมาจาก '+thShort(k));
   if(ev.place)meta.push(ev.place);
   if(meta.length){const m=document.createElement('span');m.className='m';m.textContent=meta.join(' · ');main.appendChild(m)}
   if(ev.kind==='shift'||ev.kind==='oncall')main.appendChild(whoLine(ev,d));
@@ -594,8 +597,8 @@ function openForm(id,ev){
   }
   if(k==='shift'||k==='oncall')add('<div class="field"><label for="i-person">ชื่อผู้อยู่เวร</label><input id="i-person" autocomplete="off"></div>');
   if(k!=='photo'&&k!=='assist'){
-    const rp=add('<div class="two"><div class="field"><label for="i-freq">ทำซ้ำ</label><select id="i-freq"><option value="none">ครั้งเดียว</option><option value="daily">รายวัน</option><option value="weekly">รายสัปดาห์</option><option value="monthly">รายเดือน (วันที่เดิม)</option><option value="nthWeekday">รายเดือน (วันในสัปดาห์เดิม)</option></select></div><div class="field" id="nBox"><label for="i-n" id="nLabel">ทุกกี่วัน</label><input id="i-n" type="number" inputmode="numeric" min="1" max="99"></div></div>');
-    add('<div class="two" id="untilBox"><div class="field"><label for="i-until">ถึงวันที่ (ว่าง = ไม่จบ)</label><input id="i-until" type="date"></div><div class="field"><label for="i-count">จำนวนครั้ง (ว่าง = ไม่จำกัด)</label><input id="i-count" type="number" inputmode="numeric" min="1" max="999"></div></div>');
+    const rp=add('<div class="two"><div class="field"><label for="i-freq">ทำซ้ำ</label><select id="i-freq"><option value="none">ครั้งเดียว</option><option value="daily">รายวัน</option><option value="weekly">รายสัปดาห์</option><option value="monthly">รายเดือน (วันที่เดิม)</option><option value="nthWeekday">รายเดือน (วันในสัปดาห์เดิม)</option><option value="course">คอร์ส (ลงวันนัดทีละครั้ง)</option></select></div><div class="field" id="nBox"><label for="i-n" id="nLabel">ทุกกี่วัน</label><input id="i-n" type="number" inputmode="numeric" min="1" max="99"></div></div>');
+    add('<div class="two" id="untilBox"><div class="field" id="untilF"><label for="i-until">ถึงวันที่ (ว่าง = ไม่จบ)</label><input id="i-until" type="date"></div><div class="field"><label for="i-count" id="countLabel">จำนวนครั้ง (ว่าง = ไม่จำกัด)</label><input id="i-count" type="number" inputmode="numeric" min="1" max="999"></div></div>');
     if(k==='oncall')add('<p class="hint">ออนคอลทุก 5 วัน เช่น อยู่วันศุกร์ รอบถัดไปคือวันพุธ ถ้ามีรอบไหนเลื่อน กดที่รายการวันนั้นแล้วเลือก "สลับเวร" หรือ "ข้ามวันนี้"</p>');
   }
   add('<div class="field"><label for="i-note">โน้ต</label><textarea id="i-note"></textarea></div>');
@@ -608,10 +611,11 @@ function openForm(id,ev){
   const pd=f.querySelector('#i-paid');if(pd)pd.checked=!!ev.paid;
   const fq=f.querySelector('#i-freq');
   const nh=fq?el('<p class="hint" id="nthHint"></p>'):null;if(nh)$('untilBox').before(nh);
-  const sync=()=>{if(!fq)return;$('nBox').hidden=fq.value==='none';$('untilBox').hidden=fq.value==='none';
+  const sync=()=>{if(!fq)return;const co=fq.value==='course';$('nBox').hidden=fq.value==='none'||co;$('untilBox').hidden=fq.value==='none';$('untilF').hidden=co;
+    $('countLabel').textContent=co?'คอร์สนี้มีกี่ครั้ง':'จำนวนครั้ง (ว่าง = ไม่จำกัด)';f.querySelector('#i-date').previousElementSibling.textContent=co?'นัดครั้งแรก':fq.value==='none'?'วันที่':'เริ่มวันที่';
     $('nLabel').textContent='ทุกกี่'+(FREQ_UNIT[fq.value]||'วัน');
-    const dv=f.querySelector('#i-date').value,iv=Math.max(1,Number(f.querySelector('#i-n').value)||1);nh.hidden=!(fq.value==='nthWeekday'||fq.value==='monthly');
-    nh.textContent=fq.value==='nthWeekday'?(dv?'จะเตือน'+nthLabel(dv,iv)+' (นับจากวันที่เริ่ม)':''):'ถ้าแต่ละเดือนไม่ตรงวันเดิม แตะรายการเดือนนั้นแล้วเลือก "เลื่อนเฉพาะรอบนี้" ได้'};
+    const dv=f.querySelector('#i-date').value,iv=Math.max(1,Number(f.querySelector('#i-n').value)||1);nh.hidden=!(fq.value==='nthWeekday'||fq.value==='monthly'||co);
+    nh.textContent=co?'ใส่แค่นัดครั้งแรกก่อน พอได้นัดครั้งต่อไป แตะรายการนี้แล้วกด "เพิ่มนัด" แอปจะนับให้ว่าครั้งที่เท่าไหร่ เหลืออีกกี่ครั้ง':fq.value==='nthWeekday'?(dv?'จะเตือน'+nthLabel(dv,iv)+' (นับจากวันที่เริ่ม)':''):'ถ้าแต่ละเดือนไม่ตรงวันเดิม แตะรายการเดือนนั้นแล้วเลือก "เลื่อนเฉพาะรอบนี้" ได้'};
   f.querySelector('#i-date').addEventListener('change',sync);if(fq)f.querySelector('#i-n').addEventListener('input',sync);
   if(fq){fq.onchange=sync;sync()}
   f.onsubmit=e=>{
@@ -625,7 +629,8 @@ function openForm(id,ev){
     if(k==='photo'||k==='assist'){out.end=g('i-end')||'';out.price=Number(g('i-price'))||0;out.place=g('i-place')||'';out.paid=f.querySelector('#i-paid').checked;out.slips=out.slips||[];out.repeat={freq:'none'}}
     else{let fr=g('i-freq');const iv=Math.max(1,Math.round(Number(g('i-n')))||1),cnt=Math.round(Number(g('i-count')))||0;
       if(fr==='daily'&&iv>1)fr='everyN';/* older app versions read every-N-days as everyN */
-      out.repeat={freq:fr};if(fr!=='none'){if(iv>1)out.repeat.n=iv;if(g('i-until'))out.repeat.until=g('i-until');if(cnt>0)out.repeat.count=cnt}}
+      out.repeat={freq:fr};if(fr==='course'){out.repeat.count=cnt||10;out.repeat.dates=((ev.repeat||{}).dates||[]).filter(x=>x>out.date)}
+      else if(fr!=='none'){if(iv>1)out.repeat.n=iv;if(g('i-until'))out.repeat.until=g('i-until');if(cnt>0)out.repeat.count=cnt}}
     out.ex=out.ex||{};if(!out.createdAt)out.createdAt=Date.now();
     const nid=id||uid();
     store.saveEvent(nid,out).then(()=>toast('บันทึกแล้ว'),err=>toast(writeErr(err)));
@@ -653,7 +658,9 @@ function openDetail(id,d){
   else if(ev.time)row('เวลา',ev.time.replace(':','.')+(ev.end?'–'+ev.end.replace(':','.'):''));
   if(ev.kind==='shift'||ev.kind==='oncall'){const w=whoLine(ev,d);w.className='';w.textContent=w.textContent.replace(/^ผู้อยู่เวร: /,'');row('ผู้อยู่เวร',x.swapTo?(()=>{const sp=document.createElement('span');const ss=document.createElement('s');ss.textContent=ev.person||settings.meName;const bb=document.createElement('b');bb.style.color='var(--k-oncall)';bb.textContent=x.swapTo;sp.append(ss,' → ',bb);return sp})():(ev.person||settings.meName))}
   if(ev.repeat&&ev.repeat.freq!=='none'){row('ทำซ้ำ',repeatLabel(ev)+(ev.repeat.until?' ถึง '+thShort(ev.repeat.until):'')+' (เริ่ม '+thShort(ev.date)+')');
-    if(ev.repeat.count){const i=occIndex(ev,k);if(i>=0)row('ครั้งที่',(i+1)+' จาก '+ev.repeat.count)}}
+    if(ev.repeat.count){const i=occIndex(ev,k),n=ev.repeat.count;if(i>=0){row('ครั้งที่',(i+1)+' จาก '+n);row('เหลืออีก',n-i-1>0?(n-i-1)+' ครั้ง':'ครั้งสุดท้ายแล้ว 🎉')}}
+    if(ev.repeat.freq==='course'){const cds=courseDates(ev);row('ลงนัดแล้ว',cds.length+' จาก '+(ev.repeat.count||cds.length)+' ครั้ง');const ls=document.createElement('span');ls.style.whiteSpace='pre-line';
+      ls.textContent=cds.map((x2,j)=>{const e=(ev.ex||{})[x2]||{};return (j+1)+'. '+thShort(e.movedTo||x2)+(e.done?' ✓':'')}).join('\n');row('นัดทั้งหมด',ls)}}
   if(ev.kind==='reminder')row('ของ',ownerOf(ev)==='me'?settings.meName:settings.partnerName);
   if(ev.place)row('สถานที่',ev.place);
   if(ev.kind==='photo'||ev.kind==='assist'){row('ราคา','฿'+baht(ev.price));row('การโอน',ev.paid?'โอนแล้ว':'ยังไม่โอน')}
@@ -689,6 +696,12 @@ function openDetail(id,d){
       }catch(err){toast(err&&err.code?writeErr(err):'อ่านรูปนี้ไม่ได้ ลองรูปอื่น')}
     };
   }
+  if(ev.repeat&&ev.repeat.freq==='course'){const cds=courseDates(ev),n=ev.repeat.count||0;
+    if(!n||cds.length<n){const nx=el('<div class="field"><label for="i-next">ลงนัดครั้งที่ '+(cds.length+1)+(n?' จาก '+n:'')+'</label><div class="row"><input id="i-next" type="date" style="flex:1"><button class="btn primary" id="nextSave">เพิ่มนัด</button></div></div>');
+      s.insertBefore(nx,acts);const last=toDate(cds[cds.length-1]);last.setMonth(last.getMonth()+1);nx.querySelector('#i-next').value=ds(last);
+      nx.querySelector('#nextSave').onclick=()=>{const nd=nx.querySelector('#i-next').value;if(!nd)return;if(nd<=ev.date){toast('นัดต่อไปต้องหลังนัดครั้งแรก');return}
+        const e2=JSON.parse(JSON.stringify(ev));e2.repeat.dates=[...new Set((e2.repeat.dates||[]).concat(nd))].sort();
+        store.saveEvent(id,e2).then(()=>toast('ลงนัดครั้งที่ '+(courseDates(e2).indexOf(nd)+1)+' แล้ว'),er=>toast(writeErr(er)));sel=nd;const t=toDate(nd);view={y:t.getFullYear(),m:t.getMonth()+1};closeSheet();render()}}}
   if(ev.repeat&&ev.repeat.freq&&ev.repeat.freq!=='none'){
     const mv=el('<div class="field"><label for="i-move">เลื่อนเฉพาะรอบนี้ไปวันอื่น (รอบต่อไปยังเหมือนเดิม)</label><div class="row"><input id="i-move" type="date" style="flex:1"><button class="btn" id="moveSave">เลื่อน</button></div></div>');
     s.insertBefore(mv,acts);mv.querySelector('#i-move').value=d;
@@ -760,7 +773,8 @@ function exportIcs(list,filename){
     if(ev.place)L.push('LOCATION:'+icsEsc(ev.place));
     if(ev.note)L.push('DESCRIPTION:'+icsEsc(ev.note));
     const r=ev.repeat||{};
-    if(r.freq&&r.freq!=='none'){
+    if(r.freq==='course'){courseDates(ev).slice(1).forEach(d2=>moved.push([id+'-'+d2,Object.assign({},ev,{date:d2,repeat:{freq:'none'},ex:{}})]))}
+    else if(r.freq&&r.freq!=='none'){
       let rr={daily:'FREQ=DAILY',weekly:'FREQ=WEEKLY',monthly:'FREQ=MONTHLY',nthWeekday:'FREQ=MONTHLY;BYDAY='+nthOf(ev.date)+['SU','MO','TU','WE','TH','FR','SA'][toDate(ev.date).getDay()],everyN:'FREQ=DAILY'}[r.freq];
       const iv=intervalOf(r);if(iv>1)rr+=';INTERVAL='+iv;
       if(r.count&&!r.until)rr+=';COUNT='+r.count;
