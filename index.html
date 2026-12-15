@@ -294,10 +294,13 @@ function holidaysOn(d){
   if(pref('cc-hol','on')==='off')return [];
   const y=+d.slice(0,4);
   if(!yearsDone[y]&&window.THAI_YEARLY_DAYS){yearsDone[y]=1;window.THAI_YEARLY_DAYS(y).forEach(([dd,n,t])=>{(holMap[dd]=holMap[dd]||[]).push({n,t})})}
-  return holMap[d]||[];
+  return (holMap[d]||[]).concat(customHol.filter(h=>h.date===d).map(h=>({n:h.name,t:h.type||'special',own:1})));
 }
+// Extra holidays added in settings (shared via Firestore collection "customHolidays").
+let customHol=[]; // [{id,date,name,type}]
+const HOL_TYPES=[['special','วันหยุดพิเศษ'],['holiday','วันหยุด'],['sub','วันหยุดชดเชย'],['day','วันสำคัญ (ไม่หยุด)']];
 const isOff=h=>h.t!=='day';
-function holEl(h){const e=document.createElement('div');e.className='holi'+(isOff(h)?'':' day');const b=document.createElement('b');b.textContent=isOff(h)?(h.t==='sub'?'วันหยุดชดเชย':h.t==='special'?'วันหยุดพิเศษ':'วันหยุด'):'วันสำคัญ';e.append(b,h.n);return e}
+function holEl(h){const e=document.createElement('div');e.className='holi'+(isOff(h)?'':' day');const b=document.createElement('b');b.textContent=isOff(h)?(h.t==='sub'?'วันหยุดชดเชย':h.t==='special'?'วันหยุดพิเศษ':'วันหยุด'):'วันสำคัญ';e.append(b,h.n);if(h.own){const m=document.createElement('small');m.style.cssText='color:var(--muted);white-space:nowrap';m.textContent='· เพิ่มเอง';e.appendChild(m)}return e}
 const THEMES={classic:{name:'คลาสสิก',sw:'#1B2130'},sea:{name:'ฟ้าทะเล',l:['#1F6FA8','#FFFFFF','#DCEBF6'],d:['#6FB3DA','#0F1A22','#1D3342']},pink:{name:'ชมพู',l:['#C2477F','#FFFFFF','#F8E1EC'],d:['#F08DBA','#2A0F1C','#3A2232']},mint:{name:'มิ้นต์',l:['#1F8A6E','#FFFFFF','#DDF2EA'],d:['#5ED1AE','#0D201A','#18352A']},lavender:{name:'ลาเวนเดอร์',l:['#6A55C7','#FFFFFF','#E8E3FA'],d:['#A99BF2','#18122E','#2A2448']},sunset:{name:'ส้ม',l:['#C8621B','#FFFFFF','#FBE8D8'],d:['#F2A05E','#2A1608','#3A2614']}};
 const pref=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
 const setPref=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);return true}catch(e){return false}};
@@ -339,6 +342,7 @@ const store={mode:'pending',db:null,auth:null,user:null,queues:{},
       if(!snap.metadata.fromCache){clearTimeout(timer);setStatus('ok','ข้อมูลร่วมกันสองคน อัปเดตสด')}
       render();
     },err=>{clearTimeout(timer);setStatus('warn',err&&err.code==='permission-denied'?'บัญชีนี้ยังไม่ได้รับอนุญาตให้ดูปฏิทินนี้':'เชื่อมข้อมูลไม่สำเร็จ ลองเปิดแอปใหม่')});
+    db.collection('customHolidays').onSnapshot(snap=>{customHol=snap.docs.map(d=>Object.assign({id:d.id},d.data()));render()},()=>{});
     db.doc('settings/main').onSnapshot(s=>{if(s.exists){settings=Object.assign({meName:'Tatoey:)',partnerName:'Armkung'},s.data());render()}},()=>{});
     if(!pref('cc-device-set',''))setTimeout(askWho,400);
   },
@@ -367,6 +371,17 @@ const store={mode:'pending',db:null,auth:null,user:null,queues:{},
     if(this.mode==='remote')return this.db.collection('slips').doc(id).delete();
     delete localSlips[id];saveLocal();
   },
+  async saveCustomHol(id,data){
+    data={date:data.date,name:data.name,type:data.type,updatedAt:Date.now()};
+    customHol=customHol.filter(h=>h.id!==id).concat([Object.assign({id},data)]);render();
+    if(this.mode==='remote')return this.q('h'+id,()=>this.db.collection('customHolidays').doc(id).set(data));
+    saveLocal();
+  },
+  async deleteCustomHol(id){
+    customHol=customHol.filter(h=>h.id!==id);render();
+    if(this.mode==='remote')return this.q('h'+id,()=>this.db.collection('customHolidays').doc(id).delete());
+    saveLocal();
+  },
   async saveSettings(s){
     settings=Object.assign({},s);render();
     if(this.mode==='remote')return this.q('settings',()=>this.db.doc('settings/main').set(settings));
@@ -374,8 +389,8 @@ const store={mode:'pending',db:null,auth:null,user:null,queues:{},
   }
 };
 let localSlips={};
-function loadLocal(){try{const j=JSON.parse(localStorage.getItem('cc-local-v1')||'{}');events=new Map(Object.entries(j.events||{}));localSlips=j.slips||{};if(j.settings)settings=j.settings}catch(e){}}
-function saveLocal(){try{localStorage.setItem('cc-local-v1',JSON.stringify({events:Object.fromEntries(events),slips:localSlips,settings}))}catch(e){toast('บันทึกในเครื่องไม่สำเร็จ')}}
+function loadLocal(){try{const j=JSON.parse(localStorage.getItem('cc-local-v1')||'{}');events=new Map(Object.entries(j.events||{}));localSlips=j.slips||{};customHol=j.customHol||[];if(j.settings)settings=j.settings}catch(e){}}
+function saveLocal(){try{localStorage.setItem('cc-local-v1',JSON.stringify({events:Object.fromEntries(events),slips:localSlips,settings,customHol}))}catch(e){toast('บันทึกในเครื่องไม่สำเร็จ')}}
 function setStatus(kind,text){$('status').className='status '+kind;$('statusText').textContent=text}
 
 /* ---------- recurrence ---------- */
@@ -784,6 +799,8 @@ function openSettings(){
   [['on','แสดง'],['off','ซ่อน']].forEach(([v,lab])=>{const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(pref('cc-hol','on')===v));
     b.onclick=()=>{setPref('cc-hol',v);hs.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()};hs.appendChild(b)});
   s.appendChild(hs);
+  const ha=document.createElement('div');ha.className='actions';const hb=document.createElement('button');hb.type='button';hb.className='btn wide';
+  hb.textContent='วันหยุดที่เพิ่มเอง ('+customHol.length+')';hb.onclick=()=>openCustomHol();ha.appendChild(hb);s.appendChild(ha);
   const dh=document.createElement('div');dh.className='preset-h';dh.textContent='เครื่องนี้เป็นของใคร';s.appendChild(dh);
   const seg=document.createElement('div');seg.className='seg';seg.style.gridTemplateColumns='repeat(2,1fr)';
   [['me',settings.meName],['partner',settings.partnerName]].forEach(([v,lab])=>{const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(device===v));
@@ -808,6 +825,38 @@ function openSettings(){
     const la=document.createElement('div');la.className='actions';const lo=document.createElement('button');lo.className='btn';lo.textContent='ออกจากระบบ';
     lo.onclick=()=>{closeSheet();store.auth.signOut().then(()=>location.reload())};la.appendChild(lo);s.appendChild(la);
   }
+}
+
+function openCustomHol(editId){
+  const s=sheet('วันหยุดที่เพิ่มเอง');
+  const p=document.createElement('p');p.className='hint';p.textContent='ใช้เพิ่มวันหยุดกะทันหันหรือวันหยุดที่ยังไม่มีในปฏิทิน ทั้งสองคนจะเห็นตรงกัน';s.appendChild(p);
+  const cur=editId?customHol.find(h=>h.id===editId):null;
+  const f=el('<form style="display:flex;flex-direction:column;gap:14px"><div class="two"><div class="field"><label for="h-date">วันที่</label><input id="h-date" type="date" required></div><div class="field"><label for="h-type">ประเภท</label><select id="h-type"></select></div></div><div class="field"><label for="h-name">ชื่อวันหยุด</label><input id="h-name" autocomplete="off" required placeholder="เช่น วันหยุดพิเศษ (ครม. ประกาศ)"></div><div class="actions"></div></form>');
+  const ts=f.querySelector('#h-type');HOL_TYPES.forEach(([v,lab])=>{const o=document.createElement('option');o.value=v;o.textContent=lab;ts.appendChild(o)});
+  f.querySelector('#h-date').value=cur?cur.date:sel;ts.value=cur?(cur.type||'special'):'special';f.querySelector('#h-name').value=cur?cur.name:'';
+  const ac=f.querySelector('.actions');
+  const sb=document.createElement('button');sb.type='submit';sb.className='btn primary';sb.textContent=cur?'บันทึกการแก้ไข':'เพิ่มวันหยุด';ac.appendChild(sb);
+  if(cur){const cb=document.createElement('button');cb.type='button';cb.className='btn';cb.textContent='ยกเลิก';cb.onclick=()=>openCustomHol();ac.appendChild(cb)}
+  f.onsubmit=e=>{e.preventDefault();const date=f.querySelector('#h-date').value,name=f.querySelector('#h-name').value.trim();
+    if(!date||!name){toast('ใส่วันที่และชื่อวันหยุดก่อน');return}
+    const id=cur?cur.id:'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    store.saveCustomHol(id,{date,name,type:ts.value}).catch(er=>toast(writeErr(er)));
+    toast(cur?'แก้ไขแล้ว':'เพิ่ม '+thShort(date)+' แล้ว');openCustomHol()};
+  s.appendChild(f);
+  const lh=document.createElement('div');lh.className='preset-h';lh.textContent='รายการ';s.appendChild(lh);
+  const list=customHol.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  if(!list.length){const e=document.createElement('div');e.className='empty';e.textContent='ยังไม่มีวันหยุดที่เพิ่มเอง';s.appendChild(e)}
+  list.forEach(h=>{const r=document.createElement('div');r.className='holi'+(h.type==='day'?' day':'');if(h.date<todayS())r.style.opacity='.55';
+    const t=document.createElement('div');t.style.cssText='flex:1;min-width:0;display:flex;flex-direction:column;gap:2px';
+    const d=document.createElement('b');d.textContent=thShort(h.date)+' '+(+h.date.slice(0,4)+543);
+    const nm=document.createElement('span');nm.textContent=h.name;
+    const ty=document.createElement('small');ty.style.color='var(--muted)';ty.textContent=(HOL_TYPES.find(x=>x[0]===(h.type||'special'))||HOL_TYPES[0])[1];
+    t.append(d,nm,ty);
+    const eb=document.createElement('button');eb.type='button';eb.className='btn';eb.style.padding='6px 10px';eb.textContent='แก้ไข';eb.onclick=()=>openCustomHol(h.id);
+    const db=document.createElement('button');db.type='button';db.className='btn danger';db.style.padding='6px 10px';db.textContent='ลบ';
+    db.onclick=()=>{if(db.dataset.sure){store.deleteCustomHol(h.id).catch(er=>toast(writeErr(er)));toast('ลบแล้ว');openCustomHol()}else{db.dataset.sure=1;db.textContent='ยืนยันลบ'}};
+    r.append(t,eb,db);s.appendChild(r)});
+  const back=document.createElement('div');back.className='actions';const bb=document.createElement('button');bb.type='button';bb.className='btn wide';bb.textContent='กลับไปหน้าตั้งค่า';bb.onclick=openSettings;back.appendChild(bb);s.appendChild(back);
 }
 
 let toastT;function toast(m){document.querySelectorAll('.toast').forEach(t=>t.remove());const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;document.body.appendChild(t);clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),2600)}
