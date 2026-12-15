@@ -38,15 +38,28 @@ function baseOccurs(ev, d) {
   const r = ev.repeat || { freq: 'none' };
   if (r.until && d > r.until) return false;
   const x = (ev.ex || {})[d]; if (x && x.skip) return false;
-  const diff = dayNum(d) - dayNum(ev.date);
+  return occIndex(ev, d) >= 0;
+}
+// repeat.n = every how many days/weeks/months; repeat.count = stop after this many times.
+const intervalOf = (r) => Math.max(1, Math.round(Number(r.n)) || (r.freq === 'everyN' ? 5 : 1));
+function occIndex(ev, d) {
+  if (!ev.date || d < ev.date) return -1;
+  const r = ev.repeat || { freq: 'none' }, iv = intervalOf(r);
+  const diff = dayNum(d) - dayNum(ev.date), a = parse(ev.date), b = parse(d), md = (b.y - a.y) * 12 + b.m - a.m;
+  let i;
   switch (r.freq) {
-    case 'daily': return true;
-    case 'weekly': return diff % 7 === 0;
-    case 'everyN': return diff % Math.max(1, Number(r.n) || 5) === 0;
-    case 'monthly': { const a = parse(ev.date), b = parse(d); return b.d === Math.min(a.d, dim(b.y, b.m)); }
-    case 'nthWeekday': { if (dow(d) !== dow(ev.date)) return false; const n = nthOf(ev.date), b = parse(d); return n === -1 ? b.d + 7 > dim(b.y, b.m) : Math.ceil(b.d / 7) === n; }
-    default: return diff === 0;
+    case 'daily': case 'everyN': i = diff % iv ? -1 : diff / iv; break;
+    case 'weekly': i = diff % (7 * iv) ? -1 : diff / (7 * iv); break;
+    case 'course': i = [...new Set([ev.date].concat(r.dates || []))].sort().indexOf(d); break; // dates are added one at a time
+    case 'monthly': i = b.d === Math.min(a.d, dim(b.y, b.m)) && md % iv === 0 ? md / iv : -1; break;
+    case 'nthWeekday': {
+      if (dow(d) !== dow(ev.date) || md % iv) { i = -1; break; }
+      const n = nthOf(ev.date); i = (n === -1 ? b.d + 7 > dim(b.y, b.m) : Math.ceil(b.d / 7) === n) ? md / iv : -1; break;
+    }
+    default: i = diff === 0 ? 0 : -1;
   }
+  if (i >= 0 && r.count && i >= r.count) return -1;
+  return i;
 }
 function occKey(ev, d) {
   const ex = ev.ex || {};
