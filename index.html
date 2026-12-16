@@ -619,7 +619,7 @@ function openForm(id,ev){
   }
   if(k==='shift'||k==='oncall')add('<div class="field"><label for="i-person">ชื่อผู้อยู่เวร</label><input id="i-person" autocomplete="off"></div>');
   if(k!=='photo'&&k!=='assist'){
-    const rp=add('<div class="two"><div class="field"><label for="i-freq">ทำซ้ำ</label><select id="i-freq"><option value="none">ครั้งเดียว</option><option value="daily">รายวัน</option><option value="weekly">รายสัปดาห์</option><option value="monthly">รายเดือน (วันที่เดิม)</option><option value="nthWeekday">รายเดือน (วันในสัปดาห์เดิม)</option><option value="course">คอร์ส (ลงวันนัดทีละครั้ง)</option></select></div><div class="field" id="nBox"><label for="i-n" id="nLabel">ทุกกี่วัน</label><input id="i-n" type="number" inputmode="numeric" min="1" max="99"></div></div>');
+    const rp=add('<div class="two"><div class="field"><label for="i-freq">ทำซ้ำ</label><select id="i-freq"><option value="none">ครั้งเดียว</option><option value="daily">รายวัน</option><option value="weekly">รายสัปดาห์</option><option value="weeklyN">ทุก N สัปดาห์</option><option value="monthly">รายเดือน (วันที่เดิม)</option><option value="nthWeekday">รายเดือน (วันในสัปดาห์เดิม)</option><option value="course">คอร์ส (ลงวันนัดทีละครั้ง)</option></select></div><div class="field" id="nBox"><label for="i-n" id="nLabel">ทุกกี่วัน</label><input id="i-n" type="number" inputmode="numeric" min="1" max="99"></div></div>');
     add('<div class="two" id="untilBox"><div class="field" id="untilF"><label for="i-until">ถึงวันที่ (ว่าง = ไม่จบ)</label><input id="i-until" type="date"></div><div class="field"><label for="i-count" id="countLabel">จำนวนครั้ง (ว่าง = ไม่จำกัด)</label><input id="i-count" type="number" inputmode="numeric" min="1" max="999"></div></div>');
     if(k==='oncall')add('<p class="hint">ออนคอลทุก 5 วัน เช่น อยู่วันศุกร์ รอบถัดไปคือวันพุธ ถ้ามีรอบไหนเลื่อน กดที่รายการวันนั้นแล้วเลือก "สลับเวร" หรือ "ข้ามวันนี้"</p>');
   }
@@ -628,16 +628,16 @@ function openForm(id,ev){
   s.appendChild(f);
   const v=(i,val)=>{const n=f.querySelector('#'+i);if(n)n.value=val??''};
   v('i-shift',ev.shift||'morning');v('i-title',ev.title);v('i-date',ev.date||sel);v('i-time',ev.time);v('i-end',ev.end);v('i-price',ev.price);v('i-place',ev.place);
-  v('i-person',ev.person||settings.meName);v('i-note',ev.note);v('i-freq',ev.repeat.freq==='everyN'?'daily':(ev.repeat.freq||'none'));v('i-n',intervalOf(ev.repeat));v('i-until',ev.repeat.until);v('i-count',ev.repeat.count);
+  v('i-person',ev.person||settings.meName);v('i-note',ev.note);v('i-freq',ev.repeat.freq==='everyN'?'daily':ev.repeat.freq==='weekly'&&intervalOf(ev.repeat)>1?'weeklyN':(ev.repeat.freq||'none'));v('i-n',intervalOf(ev.repeat));v('i-until',ev.repeat.until);v('i-count',ev.repeat.count);
   const ow=f.querySelector('#i-owner');if(ow){ow.options[0].textContent=settings.meName;ow.options[1].textContent=settings.partnerName;ow.value=ev.owner||'me'}
   const pd=f.querySelector('#i-paid');if(pd)pd.checked=!!ev.paid;
   const fq=f.querySelector('#i-freq');
   const nh=fq?el('<p class="hint" id="nthHint"></p>'):null;if(nh)$('untilBox').before(nh);
-  const sync=()=>{if(!fq)return;const co=fq.value==='course';$('nBox').hidden=fq.value==='none'||co;$('untilBox').hidden=fq.value==='none';$('untilF').hidden=co;
+  const sync=()=>{if(!fq)return;const co=fq.value==='course';const ni=f.querySelector('#i-n');if(fq.value==='weeklyN'&&!(Number(ni.value)>1))ni.value=2;$('nBox').hidden=fq.value==='none'||co;$('untilBox').hidden=fq.value==='none';$('untilF').hidden=co;
     $('countLabel').textContent=co?'คอร์สนี้มีกี่ครั้ง':'จำนวนครั้ง (ว่าง = ไม่จำกัด)';f.querySelector('#i-date').previousElementSibling.textContent=co?'นัดครั้งแรก':fq.value==='none'?'วันที่':'เริ่มวันที่';
-    $('nLabel').textContent='ทุกกี่'+(FREQ_UNIT[fq.value]||'วัน');
-    const dv=f.querySelector('#i-date').value,iv=Math.max(1,Number(f.querySelector('#i-n').value)||1);nh.hidden=!(fq.value==='nthWeekday'||fq.value==='monthly'||co);
-    nh.textContent=co?'ใส่แค่นัดครั้งแรกก่อน พอได้นัดครั้งต่อไป แตะรายการนี้แล้วกด "เพิ่มนัด" แอปจะนับให้ว่าครั้งที่เท่าไหร่ เหลืออีกกี่ครั้ง':fq.value==='nthWeekday'?(dv?'จะเตือน'+nthLabel(dv,iv)+' (นับจากวันที่เริ่ม)':''):'ถ้าแต่ละเดือนไม่ตรงวันเดิม แตะรายการเดือนนั้นแล้วเลือก "เลื่อนเฉพาะรอบนี้" ได้'};
+    $('nLabel').textContent='ทุกกี่'+(fq.value==='weeklyN'?'สัปดาห์':FREQ_UNIT[fq.value]||'วัน');
+    const dv=f.querySelector('#i-date').value,iv=Math.max(1,Number(f.querySelector('#i-n').value)||1);nh.hidden=!(fq.value==='nthWeekday'||fq.value==='monthly'||fq.value==='weeklyN'||co);
+    nh.textContent=co?'ใส่แค่นัดครั้งแรกก่อน พอได้นัดครั้งต่อไป แตะรายการนี้แล้วกด "เพิ่มนัด" แอปจะนับให้ว่าครั้งที่เท่าไหร่ เหลืออีกกี่ครั้ง':fq.value==='weeklyN'?(dv?'จะเตือนวัน'+TH_DOW[toDate(dv).getDay()]+' ทุก '+iv+' สัปดาห์ เช่น '+[0,1,2].map(j=>thShort(addDays(dv,7*iv*j))).join(', ')+' …':''):fq.value==='nthWeekday'?(dv?'จะเตือน'+nthLabel(dv,iv)+' (นับจากวันที่เริ่ม)':''):'ถ้าแต่ละเดือนไม่ตรงวันเดิม แตะรายการเดือนนั้นแล้วเลือก "เลื่อนเฉพาะรอบนี้" ได้'};
   f.querySelector('#i-date').addEventListener('change',sync);if(fq)f.querySelector('#i-n').addEventListener('input',sync);
   if(fq){fq.onchange=sync;sync()}
   f.onsubmit=e=>{
@@ -650,7 +650,7 @@ function openForm(id,ev){
     if(k==='reminder')out.owner=g('i-owner');
     if(k==='photo'||k==='assist'){out.end=g('i-end')||'';out.price=Number(g('i-price'))||0;out.place=g('i-place')||'';out.paid=f.querySelector('#i-paid').checked;out.slips=out.slips||[];out.repeat={freq:'none'}}
     else{let fr=g('i-freq');const iv=Math.max(1,Math.round(Number(g('i-n')))||1),cnt=Math.round(Number(g('i-count')))||0;
-      if(fr==='daily'&&iv>1)fr='everyN';/* older app versions read every-N-days as everyN */
+      if(fr==='weeklyN')fr='weekly';if(fr==='daily'&&iv>1)fr='everyN';/* older app versions read every-N-days as everyN */
       out.repeat={freq:fr};if(fr==='course'){out.repeat.count=cnt||10;out.repeat.dates=((ev.repeat||{}).dates||[]).filter(x=>x>out.date)}
       else if(fr!=='none'){if(iv>1)out.repeat.n=iv;if(g('i-until'))out.repeat.until=g('i-until');if(cnt>0)out.repeat.count=cnt}}
     out.ex=out.ex||{};if(!out.createdAt)out.createdAt=Date.now();
