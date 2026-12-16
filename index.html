@@ -249,7 +249,12 @@ function nthLabel(s,iv){const n=nthOf(s);return 'วัน'+TH_DOW[toDate(s).get
 const FREQ_UNIT={daily:'วัน',everyN:'วัน',weekly:'สัปดาห์',monthly:'เดือน',nthWeekday:'เดือน'};
 /* repeat.n = every how many days/weeks/months (everyN is the old "every N days" and defaults to 5) */
 function intervalOf(r){return Math.max(1,Math.round(Number(r.n))||(r.freq==='everyN'?5:1))}
-function courseDates(ev){const r=ev.repeat||{};return [...new Set([ev.date].concat(r.dates||[]))].filter(Boolean).sort()}
+/* A course's sessions in date order: key = date it was booked on, date = where it is now (after a move).
+   A session cancelled with "skip" (not moved) is not counted. */
+function courseList(ev){const r=ev.repeat||{},ex=ev.ex||{};
+  return [...new Set([ev.date].concat(r.dates||[]))].filter(Boolean).map(k=>({key:k,date:(ex[k]&&ex[k].movedTo)||k,gone:!!(ex[k]&&ex[k].skip&&!ex[k].movedTo)}))
+    .filter(o=>!o.gone).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
+function courseDates(ev){return courseList(ev).map(o=>o.date)}
 function repeatLabel(ev){const r=ev.repeat||{};const iv=intervalOf(r);let t;
   if(r.freq==='course')return 'คอร์ส '+(r.count||courseDates(ev).length)+' ครั้ง';
   if(r.freq==='nthWeekday')t=nthLabel(ev.date,iv);else if(r.freq==='monthly'&&iv%12===0)t=iv===12?'ทุกปี':'ทุก '+iv/12+' ปี';else if(iv>1&&FREQ_UNIT[r.freq])t='ทุก '+iv+' '+FREQ_UNIT[r.freq];else t=FREQ_LABEL[r.freq]||'';
@@ -429,7 +434,7 @@ function occIndex(ev,d){
     case 'daily':case 'everyN':i=diff%iv?-1:diff/iv;break;
     case 'weekly':i=diff%(7*iv)?-1:diff/(7*iv);break;
     case 'monthly':i=b.d===Math.min(a.d,dim(b.y,b.m))&&md%iv===0?md/iv:-1;break;
-    case 'course':i=courseDates(ev).indexOf(d);break;
+    case 'course':i=courseList(ev).findIndex(o=>o.key===d);break;
     case 'nthWeekday':{if(toDate(d).getDay()!==toDate(ev.date).getDay()||md%iv){i=-1;break}const n=nthOf(ev.date);i=(n===-1?b.d+7>dim(b.y,b.m):Math.ceil(b.d/7)===n)?md/iv:-1;break}
     default:i=diff===0?0:-1;
   }
@@ -684,7 +689,7 @@ function openDetail(id,d){
   if(ev.kind==='shift'){const sh=SHIFTS[ev.shift]||SHIFTS.morning;row('เวลา',sh.start.replace(':','.')+'–'+sh.end.replace(':','.'))}
   else if(ev.time)row('เวลา',ev.time.replace(':','.')+(ev.end?'–'+ev.end.replace(':','.'):''));
   if(ev.kind==='shift'||ev.kind==='oncall'){const w=whoLine(ev,d);w.className='';w.textContent=w.textContent.replace(/^ผู้อยู่เวร: /,'');row('ผู้อยู่เวร',x.swapTo?(()=>{const sp=document.createElement('span');const ss=document.createElement('s');ss.textContent=ev.person||settings.meName;const bb=document.createElement('b');bb.style.color='var(--k-oncall)';bb.textContent=x.swapTo;sp.append(ss,' → ',bb);return sp})():(ev.person||settings.meName))}
-  if(ev.repeat&&ev.repeat.freq!=='none'){row('ทำซ้ำ',repeatLabel(ev)+(ev.repeat.until?' ถึง '+thShort(ev.repeat.until):'')+' (เริ่ม '+thShort(ev.date)+')');
+  if(ev.repeat&&ev.repeat.freq!=='none'){row('ทำซ้ำ',repeatLabel(ev)+(ev.repeat.until?' ถึง '+thShort(ev.repeat.until):'')+' (เริ่ม '+thShort(ev.repeat.freq==='course'&&courseDates(ev)[0]||ev.date)+')');
     if(ev.repeat.freq!=='course'){const nx=nextOccurrence(ev,addDays(d,1));row('ครั้งถัดไป',nx?thDay(nx)+(parse(nx).y!==parse(todayS()).y?' '+(parse(nx).y+543):''):'ไม่มีแล้ว')}
     if(ev.repeat.count){const i=occIndex(ev,k),n=ev.repeat.count;if(i>=0){row('ครั้งที่',(i+1)+' จาก '+n);row('เหลืออีก',n-i-1>0?(n-i-1)+' ครั้ง':'ครั้งสุดท้ายแล้ว 🎉')}}
     if(ev.repeat.freq==='course'){const cds=courseDates(ev);row('ลงนัดแล้ว',cds.length+' จาก '+(ev.repeat.count||cds.length)+' ครั้ง');const ls=document.createElement('span');ls.style.whiteSpace='pre-line';
@@ -731,7 +736,7 @@ function openDetail(id,d){
         const e2=JSON.parse(JSON.stringify(ev));e2.repeat.dates=[...new Set((e2.repeat.dates||[]).concat(nd))].sort();
         store.saveEvent(id,e2).then(()=>toast('ลงนัดครั้งที่ '+(courseDates(e2).indexOf(nd)+1)+' แล้ว'),er=>toast(writeErr(er)));sel=nd;const t=toDate(nd);view={y:t.getFullYear(),m:t.getMonth()+1};closeSheet();render()}}}
   if(ev.repeat&&ev.repeat.freq&&ev.repeat.freq!=='none'){
-    const mv=el('<div class="field"><label for="i-move">เลื่อนเฉพาะรอบนี้ไปวันอื่น (รอบต่อไปยังเหมือนเดิม)</label><div class="row"><input id="i-move" type="date" style="flex:1"><button class="btn" id="moveSave">เลื่อน</button></div></div>');
+    const mv=el('<div class="field"><label for="i-move">'+(ev.repeat.freq==='course'?'เลื่อนนัดนี้ไปวันอื่น (ยังนับเป็นครั้งเดิม)':'เลื่อนเฉพาะรอบนี้ไปวันอื่น (รอบต่อไปยังเหมือนเดิม)')+'</label><div class="row"><input id="i-move" type="date" style="flex:1"><button class="btn" id="moveSave">เลื่อน</button></div></div>');
     s.insertBefore(mv,acts);mv.querySelector('#i-move').value=d;
     mv.querySelector('#moveSave').onclick=()=>{const nd=mv.querySelector('#i-move').value;if(!nd||nd===d){closeSheet();return}
       setEx(id,k,nd===k?{skip:null,movedTo:null}:{skip:true,movedTo:nd});sel=nd;const t=toDate(nd);view={y:t.getFullYear(),m:t.getMonth()+1};closeSheet();toast('เลื่อนไป '+thShort(nd)+' แล้ว')};
@@ -748,7 +753,7 @@ function askDelete(id,d){
   const rep=ev.repeat&&ev.repeat.freq!=='none';
   p.textContent=rep?'รายการนี้ทำซ้ำ เลือกได้ว่าจะลบเฉพาะวันนี้หรือลบทั้งชุด':'ลบแล้วกู้คืนไม่ได้'+((ev.slips||[]).length?' สลิปที่แนบไว้จะถูกลบด้วย':'');
   const a=document.createElement('div');a.className='actions';
-  if(rep&&d){const b1=document.createElement('button');b1.className='btn wide';b1.textContent='ข้ามเฉพาะ '+thShort(d);b1.onclick=()=>{setEx(id,occKey(ev,d)||d,{skip:true,movedTo:null});closeSheet();toast('ข้ามวันนี้แล้ว')};a.appendChild(b1)}
+  if(rep&&d){const b1=document.createElement('button');b1.className='btn wide';b1.textContent=ev.repeat.freq==='course'?'ยกเลิกนัด '+thShort(d)+' (ไม่นับเป็นครั้ง)':'ข้ามเฉพาะ '+thShort(d);b1.onclick=()=>{setEx(id,occKey(ev,d)||d,{skip:true,movedTo:null});closeSheet();toast('ข้ามวันนี้แล้ว')};a.appendChild(b1)}
   const b2=document.createElement('button');b2.className='btn danger wide';b2.textContent=rep?'ลบทั้งชุด':'ลบ';b2.onclick=()=>{store.deleteEvent(id).catch(er=>toast(writeErr(er)));closeSheet();toast('ลบแล้ว')};
   const b3=document.createElement('button');b3.className='btn wide';b3.textContent='ไม่ลบ';b3.onclick=closeSheet;
   a.append(b2,b3);c.append(p,a);s.appendChild(c);
@@ -792,6 +797,7 @@ function exportIcs(list,filename){
   const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
   const moved=[];list=list.slice();
   for(let li=0;li<list.length;li++){const [id,ev]=list[li];
+    if(ev.repeat&&ev.repeat.freq==='course'){courseList(ev).forEach(o=>list.push([id+'-'+o.key,Object.assign({},ev,{date:o.date,repeat:{freq:'none'},ex:{}})]));continue}
     let st=startTime(ev)||'09:00',en=ev.kind==='shift'?(SHIFTS[ev.shift]||SHIFTS.morning).end:(ev.end||'');
     if(!en){const [h,m]=st.split(':').map(Number);const tot=Math.min(h*60+m+60,23*60+59);en=pad(Math.floor(tot/60))+':'+pad(tot%60)}
     let title=titleOf(ev);
@@ -801,8 +807,7 @@ function exportIcs(list,filename){
     if(ev.place)L.push('LOCATION:'+icsEsc(ev.place));
     if(ev.note)L.push('DESCRIPTION:'+icsEsc(ev.note));
     const r=ev.repeat||{};
-    if(r.freq==='course'){courseDates(ev).slice(1).forEach(d2=>moved.push([id+'-'+d2,Object.assign({},ev,{date:d2,repeat:{freq:'none'},ex:{}})]))}
-    else if(r.freq&&r.freq!=='none'){
+    if(r.freq&&r.freq!=='none'){
       let rr={daily:'FREQ=DAILY',weekly:'FREQ=WEEKLY',monthly:'FREQ=MONTHLY',nthWeekday:'FREQ=MONTHLY;BYDAY='+nthOf(ev.date)+['SU','MO','TU','WE','TH','FR','SA'][toDate(ev.date).getDay()],everyN:'FREQ=DAILY'}[r.freq];
       const iv=intervalOf(r);if(iv>1)rr+=';INTERVAL='+iv;
       if(r.count&&!r.until)rr+=';COUNT='+r.count;

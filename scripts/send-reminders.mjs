@@ -52,7 +52,13 @@ function occIndex(ev, d) {
   switch (r.freq) {
     case 'daily': case 'everyN': i = diff % iv ? -1 : diff / iv; break;
     case 'weekly': i = diff % (7 * iv) ? -1 : diff / (7 * iv); break;
-    case 'course': i = [...new Set([ev.date].concat(r.dates || []))].sort().indexOf(d); break; // dates are added one at a time
+    case 'course': { // dates are added one at a time; number by current date, leave out cancelled ones
+      const ex = ev.ex || {};
+      const list = [...new Set([ev.date].concat(r.dates || []))].filter(Boolean)
+        .filter((k) => !(ex[k] && ex[k].skip && !ex[k].movedTo))
+        .map((k) => [k, (ex[k] && ex[k].movedTo) || k]).sort((p, q) => (p[1] < q[1] ? -1 : p[1] > q[1] ? 1 : 0));
+      i = list.findIndex((o) => o[0] === d); break;
+    }
     case 'monthly': i = b.d === Math.min(a.d, dim(b.y, b.m)) && md % iv === 0 ? md / iv : -1; break;
     case 'nthWeekday': {
       if (dow(d) !== dow(ev.date) || md % iv) { i = -1; break; }
