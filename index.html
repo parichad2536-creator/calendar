@@ -207,7 +207,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
     </div>
   </div>
 
-  <div class="section-h"><h2>แจ้งเตือนที่จะถึง</h2><span class="sub">14 วันข้างหน้า</span></div>
+  <div class="section-h"><h2>แจ้งเตือนที่จะถึง</h2><span class="sub">14 วัน + รอบถัดไป</span></div>
   <div class="list" id="upList"></div>
 
   <div id="holBox">
@@ -431,6 +431,8 @@ function occIndex(ev,d){
   if(i>=0&&r.count&&i>=r.count)return -1;
   return i;
 }
+/* First date on or after from that the series happens (not done yet), within 3 years, or '' */
+function nextOccurrence(ev,from){let d=from<ev.date?ev.date:from;for(let i=0;i<366*3;i++){const k=occKey(ev,d);if(k!==false&&!((ev.ex||{})[k]||{}).done)return d;d=addDays(d,1)}return ''}
 /* Last date of a series that has a count, or '' */
 function lastOccurrence(ev){const r=ev.repeat||{};if(!r.count)return '';let d=ev.date,last='';
   for(let k=0;k<366*40;k++){const i=occIndex(ev,d);if(i>=0){last=d;if(i===r.count-1)break}d=addDays(d,1)}return last}
@@ -552,8 +554,13 @@ function renderMoney(){
 function renderUpcoming(){
   const L=$('upList');L.textContent='';let s=todayS();const out=[];
   for(let i=0;i<14;i++){onDay(s).forEach(o=>{if(o.ev.kind==='reminder'||o.ev.kind==='oncall'){const x=(o.ev.ex||{})[s]||{};if(!x.done)out.push(o)}});s=addDays(s,1)}
-  if(!out.length){const e=document.createElement('div');e.className='empty';e.textContent='ไม่มีแจ้งเตือนหรือเวรออนคอลใน 14 วันนี้';L.appendChild(e);return}
-  out.slice(0,12).forEach(o=>L.appendChild(itemEl(o,true)));
+  const near=out.slice(0,12),seen=new Set(out.map(o=>o.id));
+  /* Repeats that are further apart (e.g. every 6 months) also show their next date, so they don't seem to vanish. */
+  const later=[];for(const [id,ev] of events){if(seen.has(id)||ev.kind!=='reminder'||!visible(ev)||!ev.repeat||ev.repeat.freq==='none')continue;
+    const d=nextOccurrence(ev,s);if(d)later.push({id,ev,d,k:occKey(ev,d)})}
+  later.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  if(!near.length&&!later.length){const e=document.createElement('div');e.className='empty';e.textContent='ไม่มีแจ้งเตือนหรือเวรออนคอลใน 14 วันนี้';L.appendChild(e);return}
+  near.concat(later.slice(0,8)).forEach(o=>L.appendChild(itemEl(o,true)));
 }
 function renderHolidays(){
   const L=$('holList');if(!L)return;L.textContent='';
@@ -673,6 +680,7 @@ function openDetail(id,d){
   else if(ev.time)row('เวลา',ev.time.replace(':','.')+(ev.end?'–'+ev.end.replace(':','.'):''));
   if(ev.kind==='shift'||ev.kind==='oncall'){const w=whoLine(ev,d);w.className='';w.textContent=w.textContent.replace(/^ผู้อยู่เวร: /,'');row('ผู้อยู่เวร',x.swapTo?(()=>{const sp=document.createElement('span');const ss=document.createElement('s');ss.textContent=ev.person||settings.meName;const bb=document.createElement('b');bb.style.color='var(--k-oncall)';bb.textContent=x.swapTo;sp.append(ss,' → ',bb);return sp})():(ev.person||settings.meName))}
   if(ev.repeat&&ev.repeat.freq!=='none'){row('ทำซ้ำ',repeatLabel(ev)+(ev.repeat.until?' ถึง '+thShort(ev.repeat.until):'')+' (เริ่ม '+thShort(ev.date)+')');
+    if(ev.repeat.freq!=='course'){const nx=nextOccurrence(ev,addDays(d,1));row('ครั้งถัดไป',nx?thDay(nx)+(parse(nx).y!==parse(todayS()).y?' '+(parse(nx).y+543):''):'ไม่มีแล้ว')}
     if(ev.repeat.count){const i=occIndex(ev,k),n=ev.repeat.count;if(i>=0){row('ครั้งที่',(i+1)+' จาก '+n);row('เหลืออีก',n-i-1>0?(n-i-1)+' ครั้ง':'ครั้งสุดท้ายแล้ว 🎉')}}
     if(ev.repeat.freq==='course'){const cds=courseDates(ev);row('ลงนัดแล้ว',cds.length+' จาก '+(ev.repeat.count||cds.length)+' ครั้ง');const ls=document.createElement('span');ls.style.whiteSpace='pre-line';
       ls.textContent=cds.map((x2,j)=>{const e=(ev.ex||{})[x2]||{};return (j+1)+'. '+thShort(e.movedTo||x2)+(e.done?' ✓':'')}).join('\n');row('นัดทั้งหมด',ls)}}

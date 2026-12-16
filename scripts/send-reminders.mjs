@@ -19,7 +19,9 @@ if (!pushKeys.exists) {
 }
 webpush.setVapidDetails('mailto:calendar@example.invalid', pushKeys.get('publicKey'), pushKeys.get('privateKey'));
 
-const WINDOW_MIN = 75; // send anything that fell due in the last 75 minutes and was not sent yet
+// GitHub runs the "every 15 minutes" schedule late, often 1.5–2.5 hours apart, so look back far enough
+// not to miss anything that fell due between runs. sentAlerts keeps each alert from going out twice.
+const WINDOW_MIN = 6 * 60;
 const SHIFTS = { morning: ['08:30', '12:00', 'เวรเช้า'], afternoon: ['12:30', '16:00', 'เวรบ่าย'], evening: ['16:30', '19:30', 'เวรเย็น'] };
 
 // ---- dates in Bangkok time (UTC+7, no daylight saving) ----
@@ -115,6 +117,7 @@ for (const doc of evSnap.docs) {
     if (x.done) continue;
     const a = alertFor(ev, d, x, names);
     if (a.at > now || a.at < now - WINDOW_MIN * 60000) continue;
+    if (now - a.at > 30 * 60000) a.body += ' (แจ้งช้ากว่ากำหนด)';
     const key = doc.id + '_' + d;
     const mark = db.collection('sentAlerts').doc(key);
     const created = await mark.create({ at: a.at, sentAt: now }).then(() => true, () => false); // false = already sent
