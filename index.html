@@ -252,7 +252,7 @@ function intervalOf(r){return Math.max(1,Math.round(Number(r.n))||(r.freq==='eve
 function courseDates(ev){const r=ev.repeat||{};return [...new Set([ev.date].concat(r.dates||[]))].filter(Boolean).sort()}
 function repeatLabel(ev){const r=ev.repeat||{};const iv=intervalOf(r);let t;
   if(r.freq==='course')return 'คอร์ส '+(r.count||courseDates(ev).length)+' ครั้ง';
-  if(r.freq==='nthWeekday')t=nthLabel(ev.date,iv);else if(iv>1&&FREQ_UNIT[r.freq])t='ทุก '+iv+' '+FREQ_UNIT[r.freq];else t=FREQ_LABEL[r.freq]||'';
+  if(r.freq==='nthWeekday')t=nthLabel(ev.date,iv);else if(r.freq==='monthly'&&iv%12===0)t=iv===12?'ทุกปี':'ทุก '+iv/12+' ปี';else if(iv>1&&FREQ_UNIT[r.freq])t='ทุก '+iv+' '+FREQ_UNIT[r.freq];else t=FREQ_LABEL[r.freq]||'';
   if(r.count)t+=' รวม '+r.count+' ครั้ง';return t}
 const PRESETS=[
  {g:'me',label:'เวรเช้า',sub:'08.30–12.00',c:'--k-morning',make:()=>({kind:'shift',shift:'morning'})},
@@ -358,6 +358,11 @@ const store={mode:'pending',db:null,auth:null,user:null,queues:{},
     data=JSON.parse(JSON.stringify(data));data.updatedAt=Date.now();
     events.set(id,data);render();
     if(this.mode==='remote')return this.q('e'+id,()=>this.db.collection('events').doc(id).set(data));
+    saveLocal();
+  },
+  async saveEvents(list){ /* many at once (import): one render, Firestore batches of 400 */
+    const now=Date.now(),rows=list.map(([id,d])=>{d=JSON.parse(JSON.stringify(d));d.updatedAt=now;events.set(id,d);return [id,d]});render();
+    if(this.mode==='remote'){for(let i=0;i<rows.length;i+=400){const b=this.db.batch();rows.slice(i,i+400).forEach(([id,d])=>b.set(this.db.collection('events').doc(id),d));await b.commit()}return}
     saveLocal();
   },
   async deleteEvent(id){
@@ -817,6 +822,193 @@ function exportIcs(list,filename){
     .then(()=>toast('บันทึกไฟล์แล้ว เปิดไฟล์เพื่อเพิ่มลงปฏิทิน'),()=>toast('ยังไม่ได้บันทึกไฟล์'));
 }
 
+/* ---------- .ics import (iPhone / iCloud / Google calendar files) ---------- */
+const ICS_DOW=['SU','MO','TU','WE','TH','FR','SA'];
+function icsLines(text){return String(text).replace(/\r\n?/g,'\n').replace(/\n[ \t]/g,'').split('\n')}
+function icsUnesc(s){return String(s||'').replace(/\\n/gi,'\n').replace(/\\([,;\\])/g,'$1').trim()}
+/* -> [{NAME:[{v,p}]}] one per VEVENT; alarms and other nested blocks are ignored */
+function icsParse(text){
+  const out=[];let cur=null,depth=0;
+  for(const line of icsLines(text)){
+    let q=false,ci=-1;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"')q=!q;else if(c===':'&&!q){ci=i;break}}
+    if(ci<0)continue;
+    const parts=line.slice(0,ci).split(';'),name=parts[0].toUpperCase(),val=line.slice(ci+1),p={};
+    parts.slice(1).forEach(x=>{const i=x.indexOf('=');if(i>0)p[x.slice(0,i).toUpperCase()]=x.slice(i+1).replace(/^"|"$/g,'')});
+    if(name==='BEGIN'){if(cur)depth++;else if(val.trim().toUpperCase()==='VEVENT'){cur={};depth=0}continue}
+    if(name==='END'){if(cur){if(depth)depth--;else{out.push(cur);cur=null}}continue}
+    if(cur&&!depth)(cur[name]=cur[name]||[]).push({v:val,p});
+  }
+  return out;
+}
+/* Wall time in zone tz -> this device's local Date (falls back to the wall time if tz is unknown) */
+function zonedToLocal(y,mo,d,h,mi,tz){
+  const guess=Date.UTC(y,mo-1,d,h,mi);
+  try{const f=new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'});
+    const g={};f.formatToParts(new Date(guess)).forEach(x=>g[x.type]=+x.value);
+    const off=Date.UTC(g.year,g.month-1,g.day,g.hour%24,g.minute)-guess;return new Date(guess-off)}
+  catch(e){return new Date(y,mo-1,d,h,mi)}
+}
+/* A DTSTART-like value -> {date,time,allDay} in local time */
+function icsWhen(prop){
+  if(!prop)return null;const m=String(prop.v).trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{0,2}(Z)?)?/);if(!m)return null;
+  const date=m[1]+'-'+m[2]+'-'+m[3];
+  if(!m[4]||(prop.p&&prop.p.VALUE==='DATE'))return {date,time:'',allDay:true};
+  let t;if(m[6])t=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));else if(prop.p&&prop.p.TZID)t=zonedToLocal(+m[1],+m[2],+m[3],+m[4],+m[5],prop.p.TZID);
+  else return {date,time:m[4]+':'+m[5],allDay:false};
+  return {date:ds(t),time:pad(t.getHours())+':'+pad(t.getMinutes()),allDay:false};
+}
+/* RRULE -> one or more app series [{date,repeat}], or null when the app can't repeat that way */
+function icsRepeat(rule,start){
+  const R={};String(rule).split(';').forEach(kv=>{const i=kv.indexOf('=');if(i>0)R[kv.slice(0,i).toUpperCase()]=kv.slice(i+1).toUpperCase()});
+  if(R.BYSETPOS||R.BYHOUR||R.BYMINUTE||R.BYWEEKNO||R.BYYEARDAY)return null;
+  const iv=Math.max(1,parseInt(R.INTERVAL,10)||1),count=parseInt(R.COUNT,10)||0;
+  let until='';if(R.UNTIL){const u=icsWhen({v:R.UNTIL,p:{}});if(u)until=u.date}
+  const mk=(freq,n,date,cnt)=>{const r={freq};if(n>1)r.n=n;if(until)r.until=until;if(cnt)r.count=cnt;return {date,repeat:r}};
+  const by=(R.BYDAY||'').split(',').filter(Boolean),sd=parse(start);
+  const sameDay=v=>!v||v.split(',').length===1&&+v===sd.d,sameMonth=v=>!v||v.split(',').length===1&&+v===sd.m;
+  switch(R.FREQ){
+    case 'DAILY':if(by.length||R.BYMONTH||R.BYMONTHDAY)return null;return [mk(iv>1?'everyN':'daily',iv,start,count)];
+    case 'WEEKLY':{if(R.BYMONTH||R.BYMONTHDAY)return null;
+      const days=by.length?by.map(x=>ICS_DOW.indexOf(x.slice(-2))):[toDate(start).getDay()];
+      if(days.some(d=>d<0)||by.some(x=>x.length>2))return null;
+      const wk=addDays(start,-((toDate(start).getDay()+6)%7)); /* Monday of the first week */
+      const firsts=[...new Set(days)].map(d=>{let f=addDays(wk,(d+6)%7);if(f<start)f=addDays(f,7*iv);return f}).sort();
+      if(firsts.length===1)return [mk('weekly',iv,firsts[0],count)];
+      if(count&&!until){/* several weekdays share one COUNT: turn it into an end date */
+        let n=0;for(let w=0;w<400&&n<count;w+=iv)for(let k=0;k<7&&n<count;k++){const d=addDays(wk,w*7+k);if(d>=start&&days.includes(toDate(d).getDay())){n++;if(n===count)until=d}}}
+      return firsts.map(f=>mk('weekly',iv,f,0));}
+    case 'MONTHLY':case 'YEARLY':{
+      const yr=R.FREQ==='YEARLY',step=yr?12*iv:iv;
+      if(yr&&!sameMonth(R.BYMONTH))return null;
+      if(by.length){const m=by.length===1&&by[0].match(/^([+-]?\d)?(SU|MO|TU|WE|TH|FR|SA)$/);if(!m||!m[1]||R.BYMONTHDAY)return null;
+        const n=+m[1],dw=ICS_DOW.indexOf(m[2]);if(!(n===-1||n>=1&&n<=4))return null;
+        let y=sd.y,mo=sd.m,f='';for(let k=0;k<24&&!f;k++){const last=dim(y,mo);
+          for(let d=1;d<=last;d++){const s=y+'-'+pad(mo)+'-'+pad(d);if(toDate(s).getDay()===dw&&(n===-1?d+7>last:Math.ceil(d/7)===n)&&s>=start){f=s;break}}
+          mo+=step;while(mo>12){mo-=12;y++}}
+        return f?[mk('nthWeekday',step,f,count)]:null}
+      if(!sameDay(R.BYMONTHDAY))return null;
+      return [mk('monthly',step,start,count)];}
+  }
+  return null;
+}
+/* File text -> list of app events ready to preview */
+function icsToEvents(text){
+  const raw=icsParse(text),byUid=new Map(),out=[];
+  raw.forEach((v,i)=>{const u=(v.UID&&v.UID[0].v.trim())||('noid-'+i);if(!byUid.has(u))byUid.set(u,{master:null,over:[]});const g=byUid.get(u);if(v['RECURRENCE-ID'])g.over.push(v);else if(!g.master)g.master=v});
+  for(const [u,g] of byUid){
+    const list=g.master?[g.master]:g.over; /* an edited copy whose series isn't in the file is just a one-off */
+    list.forEach((v,li)=>{
+      const st=icsWhen(v.DTSTART&&v.DTSTART[0]);if(!st)return;
+      if(v.STATUS&&/CANCELLED/i.test(v.STATUS[0].v))return;
+      const en=icsWhen(v.DTEND&&v.DTEND[0]);
+      const title=icsUnesc(v.SUMMARY&&v.SUMMARY[0].v)||'(ไม่มีชื่อ)';
+      const note=[icsUnesc(v.LOCATION&&v.LOCATION[0].v),icsUnesc(v.DESCRIPTION&&v.DESCRIPTION[0].v)].filter(Boolean).join('\n');
+      const base={kind:'reminder',title,time:st.allDay?'':st.time,note,src:'ics',icsUid:u};
+      if(en&&!st.allDay&&en.date===st.date&&en.time>st.time)base.end=en.time;
+      let series=[{date:st.date,repeat:{freq:'none'}}],warn='';
+      if(g.master&&v.RRULE){const r=icsRepeat(v.RRULE[0].v,st.date);if(r)series=r;else warn='ทำซ้ำแบบนี้แอปยังไม่รองรับ นำเข้าแค่ครั้งแรก'}
+      else if(st.allDay&&en&&en.allDay&&dayNum(en.date)-dayNum(st.date)>1)series=[{date:st.date,repeat:{freq:'daily',until:addDays(en.date,-1)}}];
+      const exd=[];if(g.master)(v.EXDATE||[]).forEach(p=>String(p.v).split(',').forEach(x=>{const w=icsWhen({v:x,p:p.p});if(w)exd.push(w.date)}));
+      series.forEach((s,si)=>{
+        const ev=Object.assign({},base,{date:s.date,repeat:s.repeat,ex:{}});
+        const mine=d=>ev.repeat.freq!=='none'&&occIndex(ev,d)>=0;
+        exd.forEach(d=>{if(mine(d))ev.ex[d]={skip:true}});
+        if(g.master)g.over.forEach(o=>{const ro=icsWhen(o['RECURRENCE-ID'][0]),os=icsWhen(o.DTSTART&&o.DTSTART[0]);if(!ro||!mine(ro.date))return;
+          if(o.STATUS&&/CANCELLED/i.test(o.STATUS[0].v))ev.ex[ro.date]={skip:true};else if(os&&os.date!==ro.date)ev.ex[ro.date]={movedTo:os.date}});
+        out.push({key:u+'|'+li+'|'+si,ev,warn});
+      });
+    });
+  }
+  return out.sort((a,b)=>a.ev.date<b.ev.date?-1:a.ev.date>b.ev.date?1:0);
+}
+/* Same event in the same file -> same id, so importing again overwrites instead of doubling */
+function icsHash(t){let a=0x811c9dc5,b=0x01000193^0x5bd1e995;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,0x5bd1e995)^(b>>>13)}return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0')}
+function isPastEv(ev){const t=todayS(),r=ev.repeat||{};
+  if(!r.freq||r.freq==='none')return ev.date<t;
+  if(r.until&&r.until<t)return true;
+  if(r.count){const lo=lastOccurrence(ev);return !!lo&&lo<t}
+  return false}
+async function readIcsFile(file){
+  if(!file)return;
+  if(file.size>15*1024*1024){toast('ไฟล์ใหญ่เกินไป');return}
+  let items;try{items=icsToEvents(await file.text())}catch(e){items=[]}
+  if(!items.length){toast('ไม่พบนัดในไฟล์นี้ ตรวจว่าเป็นไฟล์ .ics');return}
+  const have=[...events.values()].map(e=>e.date+'|'+(e.time||'')+'|'+(titleOf(e)||'').trim().toLowerCase());
+  for(const it of items){it.id='ics-'+icsHash(it.key);
+    const own=/^(.+)@couple-calendar$/.exec(it.ev.icsUid||'');const tk=(it.ev.title||'').trim().toLowerCase();
+    it.dup=events.has(it.id)||!!(own&&events.has(own[1].split('-')[0]))||have.includes(it.ev.date+'|'+(it.ev.time||'')+'|'+tk);
+    it.past=isPastEv(it.ev)}
+  openImport(items,file.name||'ไฟล์ปฏิทิน');
+}
+function openImport(items,name){
+  let owner=device==='partner'?'partner':'me',showPast=false;
+  const pick=new Map(items.map(it=>[it.id,!it.dup&&!it.past]));
+  const s=sheet('นำเข้าจาก '+name);
+  const info=document.createElement('p');info.className='hint';s.appendChild(info);
+  const oh=document.createElement('div');oh.className='preset-h';oh.textContent='ใส่เป็นของใคร';s.appendChild(oh);
+  const seg=document.createElement('div');seg.className='seg';seg.style.gridTemplateColumns='repeat(2,1fr)';
+  [['me',settings.meName],['partner',settings.partnerName]].forEach(([v,lab])=>{const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(owner===v));
+    b.onclick=()=>{owner=v;seg.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));draw()};seg.appendChild(b)});
+  s.appendChild(seg);
+  const pastN=items.filter(i=>i.past).length;
+  const tools=document.createElement('div');tools.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+  const pc=el('<label class="check" style="font-size:14px;flex:1 1 100%"><input type="checkbox"> แสดงนัดที่ผ่านไปแล้ว ('+pastN+')</label>');
+  pc.querySelector('input').onchange=e=>{showPast=e.target.checked;if(!showPast)items.forEach(i=>{if(i.past)pick.set(i.id,false)});draw()};
+  if(pastN)tools.appendChild(pc);
+  const all=document.createElement('button');all.type='button';all.className='btn';all.style.padding='6px 10px';all.textContent='เลือกทั้งหมด';
+  const none=all.cloneNode();none.textContent='ไม่เลือกเลย';
+  all.onclick=()=>{shown().forEach(i=>pick.set(i.id,true));draw()};none.onclick=()=>{shown().forEach(i=>pick.set(i.id,false));draw()};
+  tools.append(all,none);s.appendChild(tools);
+  const box=document.createElement('div');box.style.cssText='display:flex;flex-direction:column;gap:8px';s.appendChild(box);
+  const act=document.createElement('div');act.className='actions';act.style.cssText='position:sticky;bottom:0;background:var(--surface);padding-top:8px';
+  const go=document.createElement('button');go.type='button';go.className='btn primary';act.appendChild(go);s.appendChild(act);
+  const shown=()=>items.filter(i=>showPast||!i.past);
+  function draw(){
+    const sh=shown(),n=items.filter(i=>pick.get(i.id)).length,dups=items.filter(i=>i.dup).length;
+    info.textContent='พบ '+items.length+' นัด'+(dups?' · มีในปฏิทินแล้ว '+dups:'')+(pastN&&!showPast?' · ซ่อนนัดที่ผ่านไปแล้ว '+pastN:'')+' นำเข้าแล้วจะขึ้นเป็นแจ้งเตือน ทั้งสองคนเห็นตรงกัน';
+    go.textContent=n?'นำเข้า '+n+' นัด':'เลือกนัดที่จะนำเข้า';go.disabled=!n;
+    box.textContent='';
+    if(!sh.length){const e=document.createElement('div');e.className='empty';e.textContent='ไม่มีนัดที่ยังไม่ถึง ลองติ๊ก "แสดงนัดที่ผ่านไปแล้ว"';box.appendChild(e);return}
+    const c=owner==='partner'?'--k-rem-p':'--k-rem-me';
+    sh.slice(0,400).forEach(it=>{const ev=it.ev;
+      const r=el('<label class="item" style="grid-template-columns:4px auto 1fr;cursor:pointer"><span class="stripe"></span><input type="checkbox" style="width:22px;height:22px"><span class="main"><span class="t"></span><span class="m"></span></span></label>');
+      r.style.setProperty('--c','var('+c+')');if(it.dup||it.past)r.style.opacity='.6';
+      const cb=r.querySelector('input');cb.checked=!!pick.get(it.id);cb.onchange=()=>{pick.set(it.id,cb.checked);draw()};
+      r.querySelector('.t').textContent=ev.title;
+      const m=[thShort(ev.date)+' '+(+ev.date.slice(0,4)+543),ev.time?ev.time+(ev.end?'–'+ev.end:''):'ทั้งวัน'];
+      if(ev.repeat.freq!=='none')m.push(ev.repeat.freq==='daily'&&ev.repeat.until?'ถึง '+thShort(ev.repeat.until):repeatLabel(ev));
+      if(it.dup)m.push('มีในปฏิทินแล้ว');if(it.warn)m.push(it.warn);
+      r.querySelector('.m').textContent=m.join(' · ');box.appendChild(r)});
+    if(sh.length>400){const p=document.createElement('p');p.className='hint';p.textContent='แสดง 400 รายการแรก ('+sh.length+' รายการ) ปุ่มเลือกทั้งหมดจะเลือกครบทุกรายการ';box.appendChild(p)}
+  }
+  go.onclick=()=>{const list=items.filter(i=>pick.get(i.id)).map(i=>[i.id,Object.assign({},i.ev,{owner,createdAt:Date.now()})]);if(!list.length)return;
+    store.saveEvents(list).then(()=>toast('นำเข้า '+list.length+' นัดแล้ว'),err=>toast(writeErr(err)));
+    closeSheet();toast('กำลังนำเข้า '+list.length+' นัด…')};
+  draw();
+}
+async function importFromLink(link){
+  link=String(link||'').trim().replace(/^webcals?:\/\//i,'https://');
+  if(!/^https:\/\//i.test(link)){toast('วางลิงก์ที่ได้จาก "แชร์ลิงก์" ก่อน');return}
+  try{const r=await fetch(link,{cache:'no-store'});if(!r.ok)throw 0;const t=await r.text();if(!/BEGIN:VCALENDAR/i.test(t))throw 0;
+    await readIcsFile(new File([t],'ลิงก์ปฏิทิน.ics'))}
+  catch(e){toast('เปิดลิงก์นี้จากในแอปไม่ได้ ใช้วิธีเลือกไฟล์แทนนะ');window.open(link,'_blank')}
+}
+function openImportHelp(){
+  const s=sheet('นำเข้าจากปฏิทิน iPhone');
+  const steps=[
+    ['วิธีที่ 1 · ลิงก์ปฏิทิน iCloud (ทำบน iPhone)',['เปิดแอป "ปฏิทิน" แล้วแตะ "ปฏิทิน" ด้านล่าง','แตะ ⓘ ข้างปฏิทินที่อยากย้าย (ต้องอยู่ใต้หัวข้อ iCloud)','เปิด "ปฏิทินสาธารณะ" แล้วแตะ "แชร์ลิงก์…" → "คัดลอก"','วางลิงก์ในช่องด้านล่าง แล้วกด "นำเข้าจากลิงก์"','นำเข้าเสร็จแล้ว กลับไปปิด "ปฏิทินสาธารณะ" ได้เลย คนอื่นจะเปิดลิงก์นั้นไม่ได้อีก']],
+    ['วิธีที่ 2 · ไฟล์ .ics',['บน Mac: แอปปฏิทิน → เลือกปฏิทิน → ไฟล์ → ส่งออก → ส่งออก… แล้วส่งไฟล์เข้า iPhone (AirDrop / iCloud Drive)','Google Calendar: ตั้งค่า → นำเข้าและส่งออก → ส่งออก (ได้ไฟล์ .zip ข้างในเป็น .ics)','ถ้ามีคนส่งไฟล์ .ics มาทางแชท ก็บันทึกลงแอป "ไฟล์" ได้เลย','กด "เลือกไฟล์ .ics" ด้านล่าง แล้วเลือกไฟล์นั้น']]];
+  steps.forEach(([h,li])=>{const hh=document.createElement('div');hh.className='preset-h';hh.textContent=h;s.appendChild(hh);
+    const ol=document.createElement('ol');ol.className='hint';ol.style.cssText='margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:14px';
+    li.forEach(t=>{const x=document.createElement('li');x.textContent=t;ol.appendChild(x)});s.appendChild(ol)});
+  const f=el('<form style="display:flex;flex-direction:column;gap:10px"><div class="field"><label for="ics-link">ลิงก์ปฏิทิน (webcal://…)</label><input id="ics-link" type="url" inputmode="url" autocomplete="off" placeholder="webcal://p00-caldav.icloud.com/published/2/…"></div><div class="actions"><button class="btn primary" type="submit">นำเข้าจากลิงก์</button></div></form>');
+  f.onsubmit=e=>{e.preventDefault();importFromLink(f.querySelector('#ics-link').value)};s.appendChild(f);
+  const fr=el('<div class="actions"><label class="btn wide" style="text-align:center;cursor:pointer" for="ics-file">เลือกไฟล์ .ics</label><input type="file" id="ics-file" accept=".ics,text/calendar" hidden></div>');
+  fr.querySelector('input').onchange=e=>{const file=e.target.files&&e.target.files[0];e.target.value='';readIcsFile(file)};s.appendChild(fr);
+  const p=document.createElement('p');p.className='hint';p.textContent='แอปจะให้ดูรายการก่อนนำเข้าทุกครั้ง นัดที่มีอยู่แล้วจะไม่ถูกเลือกไว้ จึงนำเข้าซ้ำได้ไม่ซ้อนกัน นัดที่นำเข้าจะเป็นแจ้งเตือนในแอปนี้ (ไม่ได้เชื่อมกับปฏิทิน iPhone ต่อ ถ้าแก้ใน iPhone ทีหลังต้องนำเข้าใหม่)';s.appendChild(p);
+  const back=document.createElement('div');back.className='actions';const bb=document.createElement('button');bb.type='button';bb.className='btn wide';bb.textContent='กลับไปหน้าตั้งค่า';bb.onclick=openSettings;back.appendChild(bb);s.appendChild(back);
+}
+
 /* ---------- settings ---------- */
 function openSettings(){
   const s=sheet('ตั้งค่า');
@@ -845,6 +1037,8 @@ function openSettings(){
   s.appendChild(hs);
   const ha=document.createElement('div');ha.className='actions';const hb=document.createElement('button');hb.type='button';hb.className='btn wide';
   hb.textContent='วันหยุดที่เพิ่มเอง ('+customHol.length+')';hb.onclick=()=>openCustomHol();ha.appendChild(hb);s.appendChild(ha);
+  const ih=document.createElement('div');ih.className='preset-h';ih.textContent='นำเข้านัดจากปฏิทิน iPhone';s.appendChild(ih);
+  const ia=document.createElement('div');ia.className='actions';const ib=document.createElement('button');ib.type='button';ib.className='btn wide';ib.textContent='นำเข้าจากปฏิทิน iPhone / ไฟล์ .ics';ib.onclick=openImportHelp;ia.appendChild(ib);s.appendChild(ia);
   const dh=document.createElement('div');dh.className='preset-h';dh.textContent='เครื่องนี้เป็นของใคร';s.appendChild(dh);
   const seg=document.createElement('div');seg.className='seg';seg.style.gridTemplateColumns='repeat(2,1fr)';
   [['me',settings.meName],['partner',settings.partnerName]].forEach(([v,lab])=>{const b=document.createElement('button');b.type='button';b.textContent=lab;b.setAttribute('aria-pressed',String(device===v));
